@@ -22,6 +22,12 @@
 
 namespace projdb {
 
+// proj_refresh.cpp 单独编译成一个 TU（build.sh / Makefile 的 SRC 里已加入 src/proj_refresh.cpp），
+// 这里只保留声明，不要再 #include 实现文件（否则重复定义）。
+int cmd_refresh(Ctx& c, const Args& a);
+// mcp_vol.cpp：stdio JSON-RPC 服务（projdb mcp）
+int cmd_mcp(Ctx& c, const Args& a);
+
 // ───────────────────────── 输出 ─────────────────────────
 void out_json(const Json& j) {
     std::printf("%s\n", j.dump(-1).c_str());
@@ -931,6 +937,7 @@ static void print_help() {
 "极简入口（推荐日常用）:\n"
 "  projdb p ls|find|add|get|set|rm        项目卡片库（data/projdb.db）\n"
 "  projdb r ls|find|add|scan|get|set|rm   资源库（data/resource.db）\n"
+"  projdb p refresh [--hours N] [--dry] [--json] [--snap P]   卷索引增量驱动的卡片刷新\n"
 "  例: projdb p add <项目路径> \"这个项目干什么\"   projdb r ls 截图\n"
 "\n"
 "完整命令:\n"
@@ -956,6 +963,7 @@ static void print_help() {
 "  projdb reindex                             重建全部 FTS\n"
 "  projdb sql \"SELECT ...\" [--json]          逃生口：直接查\n"
 "  projdb vol build|info|query              卷级 MFT 索引（快照）\n"
+"  projdb mcp                                stdio JSON-RPC 服务（vol_dir_stats/vol_find_files/vol_recent_changes/proj_search/proj_get）\n"
 "\n"
 "环境:\n"
 "  PROJDB_DB    数据库路径（默认 ./data/projdb.db）\n"
@@ -1042,7 +1050,15 @@ int main(int argc, char** argv) {
     // 极简入口：projdb p ... / projdb r ...（改写成原有命令后继续走老路径）
     std::vector<std::string> rewrite_buf;
     std::vector<char*> rewrite_argv;
-    if (argc >= 2 && (std::string(argv[1]) == "p" || std::string(argv[1]) == "r")) {
+    // p refresh 由 main 直接分发（不归 short_rewrite 管）：p refresh ... -> refresh ...
+    if (argc >= 3 && std::string(argv[1]) == "p" && std::string(argv[2]) == "refresh") {
+        rewrite_buf.push_back(argv[0]);
+        rewrite_buf.push_back("refresh");
+        for (int i = 3; i < argc; ++i) rewrite_buf.push_back(argv[i]);
+        for (auto& s2 : rewrite_buf) rewrite_argv.push_back(s2.data());
+        argc = (int)rewrite_argv.size();
+        argv = rewrite_argv.data();
+    } else if (argc >= 2 && (std::string(argv[1]) == "p" || std::string(argv[1]) == "r")) {
         if (!short_rewrite(argc, argv, rewrite_buf)) return 2;
         for (auto& s2 : rewrite_buf) rewrite_argv.push_back(s2.data());
         argc = (int)rewrite_argv.size();
@@ -1087,6 +1103,7 @@ int main(int argc, char** argv) {
     if (a.cmd == "tag")      return cmd_tag(c, a);
     if (a.cmd == "kw")       return cmd_kw(c, a);
     if (a.cmd == "scan")     return cmd_scan(c, a);
+    if (a.cmd == "refresh")  return cmd_refresh(c, a);
     if (a.cmd == "doctor")   return cmd_doctor(c, a);
     if (a.cmd == "sql")      return cmd_sql(c, a);
     if (a.cmd == "reindex")  return cmd_reindex(c, a);
@@ -1095,6 +1112,7 @@ int main(int argc, char** argv) {
     if (a.cmd == "sym")      return cmd_sym(c, a);
     if (a.cmd == "note")     return cmd_note(c, a);
     if (a.cmd == "ai")       { c.aicfg = load_ai_config(); return cmd_ai(c, a); }
+    if (a.cmd == "mcp")      return cmd_mcp(c, a);
 
     std::fprintf(stderr, "unknown command: %s\n\n", a.cmd.c_str());
     print_help();

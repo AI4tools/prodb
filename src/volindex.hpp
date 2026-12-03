@@ -51,6 +51,17 @@ int vol_info(const std::string& snap_path);
 // 影子抽检：随机抽 sample_pct%% 的目录，用实际遍历核对 dir_stat。0=全一致
 int vol_verify(const std::string& snap_path, const std::string& volume, double sample_pct, int max_samples);
 
+// 列目录（快照 + delta 合并）
+int vol_ls(const std::string& snap_path, const std::string& path, int limit, bool with_size = false);
+
+// 读 USN 增量，折算成 <snap>.delta（每目录计数增减）；返回 1 = 必须全量重建
+int vol_sync(const std::string& snap_path, const std::string& volume, bool dry);
+
+// 时间旅行查询：列出 [since_unix, now_unix] 窗口内变化过的路径（卷内相对路径，不带盘符）。
+// 依赖 <snap>.delta 的 v5 事件日志才能报纯内容修改。返回 0 成功。proj_refresh.cpp 也用它。
+int vol_changed(const std::string& snap_path, int64_t since_unix, int64_t now_unix,
+                unsigned kinds_mask, bool json, int limit);
+
 // 快照落后当前卷 USN 多少（判断是否要重建）
 int vol_lag(const std::string& snap_path, const std::string& volume);
 

@@ -32,7 +32,7 @@ CXXFLAGS     := -std=c++20 -O2 -Wall -Wextra -Wno-unused-parameter \
                 -Wno-missing-field-initializers -Isrc -Ivendor
 
 SRC := src/common.cpp src/json.cpp src/textproc.cpp src/scanner.cpp src/db.cpp \
-       src/ai.cpp src/cmd_ai.cpp src/hub_core.cpp src/hub_cmd.cpp src/vol_build.cpp src/vol_store.cpp src/vol_cmd.cpp src/short_cmd.cpp src/main.cpp
+       src/ai.cpp src/cmd_ai.cpp src/hub_core.cpp src/hub_cmd.cpp src/vol_build.cpp src/vol_store.cpp src/vol_cmd.cpp src/vol_mft.cpp src/short_cmd.cpp src/proj_refresh.cpp src/mcp_vol.cpp src/main.cpp
 CSRC := vendor/miniz.c vendor/miniz_tdef.c vendor/miniz_tinfl.c vendor/miniz_zip.c
 HDR := $(wildcard src/*.hpp)
 

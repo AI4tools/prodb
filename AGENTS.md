@@ -18,8 +18,12 @@ P = build/projdb.exe          # Linux/macOS: build/projdb
 
 ```
 P p  ls|find <词>|add <路径> <定位>|get <ref>|set <ref> <定位>|rm <ref>
+P p  refresh [--hours N] [--dry] [--json] [--snap <path>]     只重扫有变的项目卡片（默认 data/volindex/<盘符>.snap）
 P r  ls|find <词>|add <目录> [--label X]|scan|get <id>|set <id> <备注>|rm <id...>
-P vol build <X:>|info <snap> [X:]|query <snap> <path>|verify <snap> [--sample 0.2]|lag <snap> <X:>
+P vol build <X:>|info <snap> [X:]|query <snap> <path> [--json]|ls <snap> <path> [--files] [--size]
+P vol sync <snap> [X:] [--dry]  读 USN 增量写 <snap>.delta（查询自动叠加）| verify <snap> [--sample 0.2]
+P vol changed <snap> --hours N [--json]                       最近 N 小时变了什么（new/mod/del/rename）
+P mcp                                                         stdio JSON-RPC 服务（5 个工具，给 agent 直连）
 ```
 
 - `p ls` 无词 = 列表；有词 = 全文检索（FTS + LIKE 兜底）。
@@ -57,6 +61,20 @@ P vol build <X:>|info <snap> [X:]|query <snap> <path>|verify <snap> [--sample 0.
  "broken_relations":0,"without_purpose":0,"without_keyword":0,"repaired":0}
 
 // P vol info 是纯文本（records/dirs/root_frn/journal/dirstat/rss）
+
+// P vol changed <snap> --hours 1 --json
+//   kind ∈ new/mod/del/rename；path 是卷内相对路径（不带盘符）；拼不出路径计入 unresolved
+{"ok":true,"count":119,"window":[1796323048,1796326648],"truncated":false,"unresolved":0,
+ "items":[{"ts":1796326627,"kind":"mod","path":"app/office/hermes/.../task-0.log",
+           "frn":"0x42000000108352","is_dir":false}]}
+
+// P p refresh [--hours N] [--dry] [--json]
+//   skipped 最多 20 条，总数看 skipped_count；只改机器字段，不碰 purpose/keywords/origin/verified
+{"ok":true,"dry":true,"elapsed_ms":272,
+ "scanned":[{"id":28,"name":"projdb","path":"<项目绝对路径>",
+             "files_before":1,"files_after":171,"loc_before":1,"loc_after":636209}],
+ "skipped":[{"path":"_xfer/farm_watch2.log","reason":"no-card"}],
+ "skipped_count":73,"skipped_by_reason":{"no-card":73}}
 ```
 
 ## 4 口径（混了就错）
@@ -64,7 +82,9 @@ P vol build <X:>|info <snap> [X:]|query <snap> <path>|verify <snap> [--sample 0.
 - `p` 的 `file_count/loc` = 扫描时排除 `.git`/`Library`/`node_modules` 等之后的数字，**不等于**资源管理器。
 - `vol` 按**唯一 FRN**统计（硬链接合并）；`find` 的条目数约是它的 2 倍（硬链接 + 重解析点重复遍历）。
 - `vol` 的快照里 `TimeStamp` 全为 0（ENUM 不带时间戳），要 mtime 只能自己解析 raw `$MFT`。
+- `vol` 的 `size`/`bytes` 来自 raw `$MFT`（flags 0x100）；**`sync` 不会更新已有记录的 size**，要新 size 得重建快照；`bytes` 与 `du -sb --apparent-size` 同口径（不含命名数据流）。
 - 判断卡片是否过期看 `last_touch`（源目录最新 mtime），不是 `last_scan`。
+- `vol sync` 同时更新计数与记录：`vol ls` 能看到新增/删除/改名；`未归因>0` 表示有目录是快照后新建的。
 - `vol verify` 的差异**集中在 `node_modules/.pnpm`**：那是硬链接/junction，索引按唯一 FRN 统计，天然比遍历少（+3% 级）。
 
 ## 5 退出码

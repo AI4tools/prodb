@@ -50,7 +50,7 @@ echo "[3/4] compiling projdb ..."
 g++ -std=c++20 -O2 -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers \
     -Isrc -Ivendor \
     src/common.cpp src/json.cpp src/textproc.cpp src/scanner.cpp src/db.cpp src/ai.cpp \
-    src/cmd_ai.cpp src/hub_core.cpp src/hub_cmd.cpp src/vol_build.cpp src/vol_store.cpp src/vol_cmd.cpp src/short_cmd.cpp src/main.cpp \
+    src/cmd_ai.cpp src/hub_core.cpp src/hub_cmd.cpp src/vol_build.cpp src/vol_store.cpp src/vol_cmd.cpp src/vol_mft.cpp src/short_cmd.cpp src/proj_refresh.cpp src/mcp_vol.cpp src/main.cpp \
     build/sqlite3.o build/libminiz.a -o "build/projdb$EXE" \
     $STDLINK -lpthread
 
