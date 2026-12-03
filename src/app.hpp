@@ -44,6 +44,9 @@ std::string build_material(Db& db, int64_t pid, size_t budget = 7000);
 
 // ---- 子命令 ----
 int cmd_ai(Ctx& c, const Args& a);    // cmd_ai.cpp
+int cmd_vol(int argc, char** argv);   // vol_build/vol_store/vol_cmd.cpp
+// 极简入口 p/r：只改写 argv，不改业务（short_cmd.cpp）
+bool short_rewrite(int argc, char** argv, std::vector<std::string>& out);
 
 // ---- 输出 ----
 void out_json(const Json& j);

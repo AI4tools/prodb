@@ -928,6 +928,13 @@ static void print_help() {
     std::printf(
 "projdb — 项目索引库 (SQLite + C++)\n"
 "\n"
+"极简入口（推荐日常用）:\n"
+"  projdb p ls|find|add|get|set|rm        项目卡片库（data/projdb.db）\n"
+"  projdb r ls|find|add|scan|get|set|rm   资源库（data/resource.db）\n"
+"  例: projdb p add <项目路径> \"这个项目干什么\"   projdb r ls 截图\n"
+"\n"
+"完整命令:\n"
+"\n"
 "用法:\n"
 "  projdb init [--json]                       初始化/校验数据库\n"
 "  projdb add <path> [--name N] [--purpose P] [--kind K] [--status S]\n"
@@ -948,6 +955,7 @@ static void print_help() {
 "  projdb doctor [--json]                     一致性检查并自动修复 FTS\n"
 "  projdb reindex                             重建全部 FTS\n"
 "  projdb sql \"SELECT ...\" [--json]          逃生口：直接查\n"
+"  projdb vol build|info|query              卷级 MFT 索引（快照）\n"
 "\n"
 "环境:\n"
 "  PROJDB_DB    数据库路径（默认 ./data/projdb.db）\n"
@@ -1031,8 +1039,20 @@ int main(int argc, char** argv) {
     for (auto& s : uargs) uargv.push_back(s.data());
     if (!uargv.empty()) { argc = (int)uargv.size(); argv = uargv.data(); }
 #endif
+    // 极简入口：projdb p ... / projdb r ...（改写成原有命令后继续走老路径）
+    std::vector<std::string> rewrite_buf;
+    std::vector<char*> rewrite_argv;
+    if (argc >= 2 && (std::string(argv[1]) == "p" || std::string(argv[1]) == "r")) {
+        if (!short_rewrite(argc, argv, rewrite_buf)) return 2;
+        for (auto& s2 : rewrite_buf) rewrite_argv.push_back(s2.data());
+        argc = (int)rewrite_argv.size();
+        argv = rewrite_argv.data();
+    }
+
     // 第二套库：projdb res <...> 分流到 resource-hub C++ 实现
     if (argc >= 2 && std::string(argv[1]) == "res") return cmd_hub(argc, argv);
+    // 卷级 MFT 索引：projdb vol <build|info|query>
+    if (argc >= 2 && std::string(argv[1]) == "vol") return cmd_vol(argc - 1, argv + 1);
 
     Args a = parse_args(argc, argv);
     if (a.cmd.empty() || a.has("help") || a.cmd == "help") { print_help(); return a.cmd.empty() ? 1 : 0; }

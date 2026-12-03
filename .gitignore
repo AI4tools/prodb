@@ -16,6 +16,7 @@ dist/
 docs/*
 !docs/README.md
 !docs/数据脱敏与发布.md
+!docs/design/
 
 # 运行期产物
 logs/
@@ -52,3 +53,10 @@ _validate*.ps1
 _scan_markers.txt
 run_all.sh
 
+# 卷索引快照（331 MB，可重建）
+data/volindex/
+# 探针产物（源码保留，二进制/日志不进库）
+spike/*.exe
+spike/*.o
+spike/*.log
+spike/run*.log

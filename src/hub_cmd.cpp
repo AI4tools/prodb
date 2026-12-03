@@ -189,7 +189,7 @@ int hub_root(HubCtx& c, const HubArgs& a){
         if(!okdir){ std::printf("目录不存在: %s\n",abs.c_str()); return 0; }
         c.db.run_params("INSERT INTO roots(label,path,added) VALUES(?,?,?) ON CONFLICT(label) DO UPDATE SET path=excluded.path",
             {hq(label),hq(abs),hub_now_iso()});
-        std::printf("已加入根目录 %s: %s\n下一步: projdb res scan\n",label.c_str(),abs.c_str());
+        std::printf("已加入根目录 %s: %s\n下一步: projdb r scan\n",label.c_str(),abs.c_str());
         return 0;
     }
     if(action=="rm"){
@@ -384,6 +384,22 @@ int hub_find(HubCtx& c, const HubArgs& a){
 }
 
 // ==================== get ====================
+// r rm <id...>：软删除（present=0），文件本身不动
+int hub_rm(HubCtx& c, const HubArgs& a){
+    if(a.pos.empty()){ hub_err("用法: projdb r rm <id...>"); return 1; }
+    int n=0, missing=0;
+    for(const auto& raw: a.pos){
+        std::string id=raw;
+        auto ex=c.db.query_params("SELECT id FROM files WHERE id=?", {id});
+        if(!ex.size()){ ++missing; continue; }
+        if(c.db.run_params("UPDATE files SET present=0 WHERE id=?", {id})) ++n;
+    }
+    if(missing) std::printf("(%d 个 id 不存在，已跳过)\n", missing);
+    if(c.json){ Json j=Json::object(); j["ok"]=true; j["removed"]=n; hub_out(j); }
+    else std::printf("已标记移除 %d 条（present=0，文件未删）\n", n);
+    return 0;
+}
+
 int hub_get(HubCtx& c, const HubArgs& a){
     std::string ref=a.pos_at(0);
     HubFile f;
@@ -771,7 +787,7 @@ int cmd_hub(int argc, char** argv){
             "  init | root <ls|add|rm> | scan [-v] [--full] | stat | ls [--kind --domain --ext --source --min-size --origin --verified --since --tag --nodup -n]\n"
             "  find <词> [-n] | get <ref> [--entries] | show <id> | dup [-n] [--all] | pairs | bundles [--min-entries]\n"
             "  items [--domain --min-size -n] | tag <ls|add|rm> [标签] [--ids --query] | note <id> <文本>\n"
-            "  set <id> [--note --domain --confidence --verified --human --force] | stash <ids> --to <目录> | report\n"
+            "  set <id> [--note --domain --confidence --verified --human --force] | stash <ids> --to <目录> | rm <id...> | report\n"
             "全局：--json  --db <路径>  （环境变量 RESOURCE_DB / RESOURCE_JSON）\n");
         return 0;
     }
@@ -814,6 +830,7 @@ int cmd_hub(int argc, char** argv){
         if(a.cmd=="tag")return hub_tag(c,a);
         if(a.cmd=="note")return hub_note(c,a);
         if(a.cmd=="set")return hub_set(c,a);
+        if(a.cmd=="rm")return hub_rm(c,a);
         if(a.cmd=="stash")return hub_stash(c,a);
         if(a.cmd=="report")return hub_report(c,a);
     } catch(const std::exception& e){
