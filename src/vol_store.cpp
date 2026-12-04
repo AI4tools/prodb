@@ -399,6 +399,11 @@ struct FrnIndex {
         order.resize(n);
         for (size_t i = 0; i < n; ++i) order[i] = (uint32_t)i;
         const uint8_t* frn = s.m.base + s.hd->off_records;
+        // 新快照在写入前已按 frn 排序：线性确认一次即可，省掉 5M 条排序（~250ms）
+        bool sorted = true;
+        for (size_t i = 1; i < n; ++i)
+            if (rd64(frn + i * 8) < rd64(frn + (i - 1) * 8)) { sorted = false; break; }
+        if (sorted) return;
         std::sort(order.begin(), order.end(), [&](uint32_t a, uint32_t b) {
             return rd64(frn + (size_t)a * 8) < rd64(frn + (size_t)b * 8);
         });

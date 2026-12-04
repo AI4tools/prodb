@@ -59,6 +59,27 @@
 
 ---
 
+### 2.5 已落地：记录按 frn 预排序 + 名池前缀压缩（实测）
+
+| 优化 | 之前 | 之后 | 影响 |
+|---|---|---|---|
+| **记录写入前按 frn 排序**（读侧不再排序） | `vol changed` 每次给 5.1M 条排队 **1.76 s** | **0.10 s** | changed / refresh / verify 全部受益 |
+| 名池 front-coding（逐块共享前缀） | 152 MB | **58.5 MB（39%）** | 快照 269→272 MB（省下的名字被 size/children 段吃掉） |
+| dir_stat 增加子树字节 + 4KB 对齐块 | 1.81 MB | 2.93 MB（750 块，全对齐） | `vol query --json` 直接出 bytes |
+
+实测（新快照 5,180,859 条 / 503,713 目录 / 272 MB）：
+
+| 命令 | 旧快照 | 新快照 |
+|---|---|---|
+| `vol changed --hours 2` | 1.66 s | **0.10 s** |
+| `p refresh --hours 2 --dry` | 0.49 s | **0.185 s**（内部 86 ms） |
+| `vol query`（单次进程） | 0.09 s | 0.092 s（进程启动占大头） |
+| `vol ls --size` | 0.075 s | 0.075 s |
+| `vol build`（ENUM + MFT join） | 236 s | **509 s**（多了 MFT 全量 join 换 size/mtime） |
+
+`vol build` 变慢是**明确取舍**：为拿到每个文件的大小与 mtime，多读一遍 7.6 GB 的 $MFT（约 200 s）。
+一次性的成本，换来查询侧零 IO。
+
 ## 3. LSM 式增量层 —— P1-1a/1b 已实现（计数 + 记录）
 
 **已实现**：`vol sync <snap> F: [--dry]`、`vol ls <snap> <path>`

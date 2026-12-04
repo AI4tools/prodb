@@ -438,6 +438,10 @@ int vol_build(const std::string& volume, const std::string& out_path, bool verbo
         std::vector<MftSize>().swap(msz);                      // 5.5M × 24B，用完立刻还
     }
 
+    // ── 记录按 frn 升序（读侧 path_of / changed / verify 都要按 frn 二分）──
+    // ENUM 的返回顺序不保证有序；在这里排一次，快照里就是有序的，读侧可跳过排序。
+    std::sort(recs.begin(), recs.end(), [](const Raw& a, const Raw& b) { return a.frn < b.frn; });
+
     // ── 根目录：父不在记录里的那个 parent（取出现最多的）─────────
     std::vector<uint64_t> frn_sorted;
     frn_sorted.reserve(recs.size());

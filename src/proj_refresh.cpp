@@ -27,6 +27,7 @@
 #include <cstring>
 #include <ctime>
 #include <filesystem>
+#include <future>
 #include <map>
 #include <memory>
 #include <optional>
@@ -67,6 +68,7 @@ struct DeltaHead {
     int64_t win_start = 0, win_end = 0;
 };
 
+
 std::string ascii_lower(std::string s) {
     for (char& ch : s)
         if (ch >= 'A' && ch <= 'Z') ch = static_cast<char>(ch - 'A' + 'a');
@@ -83,6 +85,35 @@ std::string strip_volume(const std::string& p) {
     while (!s.empty() && s.back() == '/') s.pop_back();
     return s;
 }
+
+// 变更路径是否全部落在 scan 会排除的目录里（node_modules/Library/build...）
+bool only_excluded_changes(const std::string& card_path, const std::vector<std::string>& paths) {
+    static const char* kEx[] = {"node_modules", "library", "obj", "bin", "build", "builds",
+                                "temp", "logs", ".venv", "venv", "__pycache__", ".next",
+                                "dist", "target", ".idea", ".vs", "packages", ".cache",
+                                ".gradle", "intermediate", "deriveddatacache", ".git"};
+    if (paths.empty()) return false;
+    const std::string base = ascii_lower(strip_volume(card_path));
+    for (const auto& raw : paths) {
+        std::string rel = ascii_lower(strip_volume(raw));
+        if (rel.size() <= base.size() || rel.compare(0, base.size(), base) != 0) return false;
+        std::string rest = rel.substr(base.size());
+        if (!rest.empty() && rest[0] == '/') rest.erase(0, 1);
+        bool hit = false;
+        size_t pos = 0;
+        while (pos <= rest.size()) {
+            size_t sl = rest.find('/', pos);
+            if (sl == std::string::npos) sl = rest.size();
+            const std::string seg = rest.substr(pos, sl - pos);
+            for (auto ex : kEx) if (seg == ex) { hit = true; break; }
+            if (hit) break;
+            pos = sl + 1;
+        }
+        if (!hit) return false;      // 有一条不在排除目录 → 需要真正重扫
+    }
+    return true;
+}
+
 
 DeltaHead read_delta_head(const std::string& snap) {
     DeltaHead h;
@@ -208,11 +239,12 @@ std::string capture_changed_json(const std::string& snap, int64_t since, int64_t
 
 void print_usage() {
     std::printf(
-        "usage: projdb p refresh [--hours N] [--dry] [--json] [--snap <path>] [--verbose]\n"
+        "usage: projdb p refresh [--hours N] [--dry] [--json] [--snap <path>] [--loc] [--verbose]\n"
         "  读卷索引增量（vol changed），只重扫受影响的项目，更新机器字段\n"
         "  （file_count/loc/lang/last_touch/top_dirs/build_files/entry_candidates）。\n"
         "  判断字段（purpose/key_logic/gotchas/how_to_run/keywords/tags/aliases/origin/verified）永不改动。\n"
-        "  默认 --hours 1，--snap data/volindex/<盘符>.snap\n");
+        "  默认 --hours 1，--snap data/volindex/<盘符>.snap\n"
+        "  默认不读文件内容（loc 沿用旧值，快）；--loc 重算代码行数（慢，逐文件读）\n");
 }
 
 } // namespace
@@ -228,6 +260,7 @@ int cmd_refresh(Ctx& c, const Args& a) {
 
     const bool dry = a.has("dry");
     const bool json = c.json_out;
+    const bool want_loc = a.has("loc");            // --loc：重算代码行数（要读文件，慢）
 
     long long hours = 1;
     if (a.has("hours")) {
@@ -326,6 +359,9 @@ int cmd_refresh(Ctx& c, const Args& a) {
     const bool have_stamp = load_stamp(stamp_path_of(snap), &stamp);
     const bool delta_fresh = have_stamp && stamp.mtime == dsig.mtime && stamp.size == dsig.size;
 
+    const auto t_phase = [&](const char* what) {
+        if (a.has("verbose")) std::fprintf(stderr, "[phase] %-12s %lld ms\n", what, elapsed_ms());
+    };
     // ── 3) 取增量（先看 delta 头，窗口内没有事件就完全不起 vol_changed）──
     std::vector<Item> items;
     size_t n_raw = 0;
@@ -350,6 +386,7 @@ int cmd_refresh(Ctx& c, const Args& a) {
         n_raw = items.size();
     }
 
+    t_phase("changed");
     // ── 4) 过滤自身产物：库文件与卷索引文件（含 -wal/-shm/delta/prev/refresh）不算项目变化 ──
     std::set<std::string> self_paths;
     {
@@ -426,20 +463,59 @@ int cmd_refresh(Ctx& c, const Args& a) {
         }
     }
 
+    t_phase("match");
+    // ── 预扫（并行）：命中的卡里可能要扫好几棵大树，串行会线性叠加 ──
+    std::map<size_t, ScanResult> pre;
+    {
+        std::vector<std::future<std::pair<size_t, ScanResult>>> futs;
+        futs.reserve(order.size());
+        for (size_t idx : order) {
+            const Card& cd = cards[idx];
+            if (!is_dir(cd.path)) continue;
+            const std::string path = cd.path;
+            futs.push_back(std::async(std::launch::async, [idx, path, want_loc]() {
+                ScanOpts so;
+                so.skip_loc = !want_loc;
+                return std::make_pair(idx, scan_project(norm_path(path), so));
+            }));
+        }
+        for (auto& f : futs) {
+            auto r = f.get();
+            pre.emplace(r.first, std::move(r.second));
+        }
+    }
+
+    t_phase("prescan");
     for (size_t idx : order) {
         Card& cd = cards[idx];
         if (!is_dir(cd.path)) {
             add_skip(cd.path, "not-a-dir");
             continue;
         }
-        const ScanResult sr = scan_project(norm_path(cd.path));
+        auto pit = pre.find(idx);
+        if (pit == pre.end()) { add_skip(cd.path, "prescan-miss"); continue; }
+        const ScanResult& sr = pit->second;
         const std::string n_files = std::to_string(sr.file_count);
-        const std::string n_loc = std::to_string(sr.loc);
+        // sr.loc < 0 表示本轮没算 loc（skip_loc），保留卡片上的旧值
+        const std::string n_loc = (sr.loc < 0) ? cd.loc : std::to_string(sr.loc);
         const std::string n_lang = sr.lang;
         const std::string n_touch = sr.last_touch;
         const std::string n_top = sr.top_dirs;
         const std::string n_build = join(sr.build_files, ",");
         const std::string n_entry = join(sr.entry_candidates, ",");
+
+        // 变更如果全落在扫描时会被排除的目录（node_modules/Library/build…），
+        // 这个项目的机器字段本来就不会变 —— 不值得重扫整棵树。
+        std::vector<std::string> changed_paths;
+        {
+            auto hit_it = hits.find(idx);
+            if (hit_it != hits.end())
+                for (const Item* ip : hit_it->second) changed_paths.push_back(ip->path);
+        }
+        if (!want_loc && only_excluded_changes(cd.path, changed_paths)) {
+            add_skip(cd.path, "excluded-only");
+            continue;
+        }
 
         const bool struct_diff = n_files != cd.file_count || n_loc != cd.loc || n_lang != cd.lang ||
                                  n_top != cd.top_dirs || n_build != cd.build_files ||
@@ -459,7 +535,7 @@ int cmd_refresh(Ctx& c, const Args& a) {
         e["files_before"] = std::strtoll(cd.file_count.c_str(), nullptr, 10);
         e["files_after"] = sr.file_count;
         e["loc_before"] = std::strtoll(cd.loc.c_str(), nullptr, 10);
-        e["loc_after"] = sr.loc;
+        e["loc_after"] = std::strtoll(n_loc.c_str(), nullptr, 10);
         scanned.push(e);
 
         if (!json) {

@@ -16,6 +16,7 @@ struct ScanOpts {
     int64_t max_files  = 300000;             // 单项目文件数上限（超出标 truncated）
     int     max_depth  = 32;
     int64_t big_file   = 20LL << 20;         // 大于此不读内容，只计数
+    bool    skip_loc   = false;              // 只数文件不读内容（loc 置 -1，表示未知）
 };
 
 struct ScanResult {

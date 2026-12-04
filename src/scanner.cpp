@@ -15,6 +15,16 @@
 #include <system_error>
 #include <vector>
 
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#endif
+
 namespace projdb {
 namespace fs = std::filesystem;
 namespace {
@@ -241,6 +251,138 @@ void read_git(const std::string& root, ScanResult& r) {
     }
 }
 
+
+#ifdef _WIN32
+// ── 批量遍历（FindFirstFileW）：一次系统调用拿到整目录条目的 size/mtime/attr ──
+// 语义与下面的 recursive_directory_iterator 版本一致（同样的排除规则与字段口径）。
+static bool scan_walk_win32(const fs::path& scan_root, const ScanOpts& opts, ScanResult& r) {
+    const std::set<std::string> excluded = [&] {
+        std::set<std::string> s;
+        for (const auto& d : opts.exclude_dirs) s.insert(lower_ascii(d));
+        s.insert(".git");
+        return s;
+    }();
+
+    struct DirTask { std::wstring path; int depth; std::string rel; };
+    std::vector<DirTask> stack;
+    stack.push_back({scan_root.wstring(), -1, std::string()});
+
+    std::map<std::string, int64_t> code_bytes;
+    int64_t loc_files = 0;
+    uint64_t max_ft = 0;
+    bool have_mtime = false;
+
+    auto ft_to_unix = [](const FILETIME& ft) -> int64_t {
+        ULARGE_INTEGER u; u.LowPart = ft.dwLowDateTime; u.HighPart = ft.dwHighDateTime;
+        return (int64_t)((u.QuadPart - 116444736000000000ull) / 10000000ull);
+    };
+
+    while (!stack.empty()) {
+        const DirTask task = stack.back();
+        stack.pop_back();
+
+        std::wstring pattern = task.path;
+        if (!pattern.empty() && pattern.back() != L'\\') pattern += L'\\';
+        pattern += L"*";
+
+        WIN32_FIND_DATAW fd{};
+        HANDLE h = FindFirstFileW(pattern.c_str(), &fd);
+        if (h == INVALID_HANDLE_VALUE) { ++r.errors; continue; }
+        do {
+            const std::wstring wname = fd.cFileName;
+            if (wname == L"." || wname == L"..") continue;
+
+            int wn = WideCharToMultiByte(CP_UTF8, 0, wname.c_str(), (int)wname.size(), nullptr, 0, nullptr, nullptr);
+            std::string name((size_t)(wn > 0 ? wn : 0), '\0');
+            if (wn > 0) WideCharToMultiByte(CP_UTF8, 0, wname.c_str(), (int)wname.size(), name.data(), wn, nullptr, nullptr);
+            const std::string lname = lower_ascii(name);
+
+            const bool is_dir = (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0;
+            if (is_dir) {
+                const int child_depth = task.depth + 1;
+                bool skip = excluded.count(lname) > 0 || child_depth >= opts.max_depth;
+                if (!skip && !lname.empty()) {
+                    if (lname[0] == '.') skip = true;
+                    else if (lname.find("venv") != std::string::npos) skip = true;
+                    else if (lname.find("node_modules") != std::string::npos) skip = true;
+                }
+                if (!skip) {
+                    std::wstring child = task.path;
+                    if (!child.empty() && child.back() != L'\\') child += L'\\';
+                    child += wname;
+                    stack.push_back({child, child_depth, task.rel.empty() ? name : task.rel + "/" + name});
+                }
+                continue;
+            }
+
+            // 普通文件
+            const int depth = task.depth + 1;
+            ++r.file_count;
+            if (r.file_count > opts.max_files) { r.truncated = true; stack.clear(); break; }
+
+            const uint64_t sz = ((uint64_t)fd.nFileSizeHigh << 32) | fd.nFileSizeLow;
+            r.size_mb += (double)sz / 1048576.0;
+
+            const size_t dot = lname.find_last_of('.');
+            const std::string ext = (dot == std::string::npos) ? std::string() : lname.substr(dot);
+            if (!ext.empty()) ++r.ext_files[ext];
+
+            const uint64_t ft = ((uint64_t)fd.ftLastWriteTime.dwHighDateTime << 32) | fd.ftLastWriteTime.dwLowDateTime;
+            if (!have_mtime || ft > max_ft) { max_ft = ft; have_mtime = true; }
+
+            const bool code = is_code_ext(ext);
+            if (code) code_bytes[ext] += (int64_t)sz;
+
+            if (!opts.skip_loc && code && (int64_t)sz <= opts.big_file && loc_files < 50000) {
+                ++loc_files;
+                std::wstring full = task.path;
+                if (!full.empty() && full.back() != L'\\') full += L'\\';
+                full += wname;
+                std::ifstream in(fs::path(full), std::ios::binary);
+                if (in) {
+                    char buf[65536];
+                    while (in.read(buf, (std::streamsize)sizeof(buf)) || in.gcount() > 0)
+                        r.loc += std::count(buf, buf + in.gcount(), '\n');
+                }
+            }
+
+            const std::string rel = task.rel.empty() ? name : task.rel + "/" + name;
+            if (depth <= 2 && is_build_name(lname) && r.build_files.size() < 20) r.build_files.push_back(rel);
+            if (depth <= 3 && is_entry_name(lname) && r.entry_candidates.size() < 20) r.entry_candidates.push_back(rel);
+
+            if (r.file_count % 20000 == 0) { /* 保持可中断 */ }
+        } while (FindNextFileW(h, &fd));
+        FindClose(h);
+    }
+
+    // 语言归并 top3
+    std::map<std::string, int64_t> by_lang;
+    for (const auto& [ext, bytes] : code_bytes) {
+        const std::string l = lang_of(ext);
+        if (!l.empty()) by_lang[l] += bytes;
+    }
+    std::vector<std::pair<int64_t, std::string>> ranked;
+    for (const auto& [l, bytes] : by_lang) ranked.emplace_back(bytes, l);
+    std::sort(ranked.begin(), ranked.end(), [](const auto& a, const auto& b) {
+        if (a.first != b.first) return a.first > b.first;
+        return a.second < b.second;
+    });
+    for (size_t i = 0; i < ranked.size() && i < 3; ++i) {
+        if (i) r.lang += ',';
+        r.lang += ranked[i].second;
+    }
+
+    if (have_mtime) {
+        FILETIME ft{};
+        ft.dwLowDateTime = (DWORD)(max_ft & 0xFFFFFFFFull);
+        ft.dwHighDateTime = (DWORD)(max_ft >> 32);
+        const int64_t unix_s = ft_to_unix(ft);
+        r.last_touch = iso_local(std::chrono::system_clock::from_time_t((time_t)unix_s));
+    }
+    return true;
+}
+#endif // _WIN32
+
 ScanResult scan_project(const std::string& root, const ScanOpts& opts) {
     ScanResult r;
 
@@ -267,6 +409,12 @@ ScanResult scan_project(const std::string& root, const ScanOpts& opts) {
     fs::file_time_type max_mtime{};
     bool have_mtime = false;
 
+    bool used_fast = false;
+#ifdef _WIN32
+    used_fast = scan_walk_win32(scan_root, opts, r);   // 批量 FindFirstFileW
+#endif
+
+    if (!used_fast) {
     // 主遍历
     try {
         std::error_code ec;
@@ -318,7 +466,7 @@ ScanResult scan_project(const std::string& root, const ScanOpts& opts) {
             const bool code = is_code_ext(ext);
             if (code) code_bytes[ext] += static_cast<int64_t>(sz);
 
-            if (code && static_cast<int64_t>(sz) <= opts.big_file && loc_files < 50000) {
+            if (!opts.skip_loc && code && static_cast<int64_t>(sz) <= opts.big_file && loc_files < 50000) {
                 ++loc_files;
                 std::ifstream in(e.path(), std::ios::binary);
                 if (in) {
@@ -405,6 +553,9 @@ ScanResult scan_project(const std::string& root, const ScanOpts& opts) {
         }
     }
 
+    } // !used_fast
+
+    if (opts.skip_loc) r.loc = -1;      // -1 = 未计算（调用方保留旧值）
     read_git(root, r);
     return r;
 }
