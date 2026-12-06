@@ -20,6 +20,14 @@
 #include <string>
 #include <vector>
 
+// 平台无关的 JSON 错误载荷（非 Windows 的桩也要用）
+projdb::Json err_payload(const std::string& msg) {
+    projdb::Json j = projdb::Json::object();
+    j["ok"] = false;
+    j["error"] = msg;
+    return j;
+}
+
 #ifdef _WIN32
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -329,13 +337,6 @@ struct SnapScan {
 };
 
 // ───────────────────────── 工具实现 ─────────────────────────
-Json err_payload(const std::string& msg) {
-    Json j = Json::object();
-    j["ok"] = false;
-    j["error"] = msg;
-    return j;
-}
-
 // vol_dir_stats {path}
 Json tool_vol_dir_stats(const Json& a) {
     std::string path = a["path"].as_str();
