@@ -2303,10 +2303,11 @@ int vol_changed(const std::string&, int64_t, int64_t, unsigned, bool, int) {
     std::printf("[vol] 本平台不支持\n"); return 2;
 }
 
-int vol_query(const std::string&, const std::string&, VolCounts*) {
+int vol_query(const std::string&, const std::string&, VolCounts*, bool, double*) {
     std::printf("[vol] 本平台不支持\n");
     return 2;
 }
+double vol_rss_mb() { return 0.0; }
 int vol_query_bytes(const std::string&, const std::string&, VolCounts*, uint64_t*, bool*) {
     std::printf("[vol] 本平台不支持\n");
     return 2;
