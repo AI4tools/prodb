@@ -333,7 +333,7 @@ int cmd_refresh(Ctx& c, const Args& a) {
             br[code] = 1;
             j["skipped_by_reason"] = br;
             j["note"] = why;
-            j["elapsed_ms"] = elapsed_ms();
+            j["elapsed_ms"] = (int64_t)elapsed_ms();
             std::printf("%s\n", j.dump(-1).c_str());
         } else {
             std::printf("[refresh] %s\n[refresh] 跳过（不做全量扫描）；先 `projdb vol sync %s <盘符>:` 生成增量\n",
@@ -532,10 +532,10 @@ int cmd_refresh(Ctx& c, const Args& a) {
         e["id"] = cd.id;
         e["name"] = cd.name;
         e["path"] = cd.path;
-        e["files_before"] = std::strtoll(cd.file_count.c_str(), nullptr, 10);
+        e["files_before"] = (int64_t)std::strtoll(cd.file_count.c_str(), nullptr, 10);
         e["files_after"] = sr.file_count;
-        e["loc_before"] = std::strtoll(cd.loc.c_str(), nullptr, 10);
-        e["loc_after"] = std::strtoll(n_loc.c_str(), nullptr, 10);
+        e["loc_before"] = (int64_t)std::strtoll(cd.loc.c_str(), nullptr, 10);
+        e["loc_after"] = (int64_t)std::strtoll(n_loc.c_str(), nullptr, 10);
         scanned.push(e);
 
         if (!json) {
@@ -656,11 +656,11 @@ int cmd_refresh(Ctx& c, const Args& a) {
         j["dry"] = dry;
         j["scanned"] = scanned;
         j["skipped"] = skipped;
-        j["skipped_count"] = (long long)skips.size();
+        j["skipped_count"] = (int64_t)skips.size();
         Json br = Json::object();
         for (const auto& kv : by_reason) br[kv.first] = kv.second;
         j["skipped_by_reason"] = br;
-        j["elapsed_ms"] = ms;
+        j["elapsed_ms"] = (int64_t)ms;
         std::printf("%s\n", j.dump(-1).c_str());
         return 0;
     }

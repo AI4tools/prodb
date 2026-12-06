@@ -263,7 +263,6 @@ struct SnapReader {
         }
     }
 };
-#endif // _WIN32
 
 // 名字/记录的一次性访问器（find_files 用）：inv[ordinal]=record，frn 排序表按需建。
 struct SnapScan {
@@ -360,8 +359,14 @@ Json tool_vol_dir_stats(const Json& a) {
     return j;
 }
 
+#endif // _WIN32
+
 // vol_find_files {pattern, limit?}
 Json tool_vol_find_files(const Json& a) {
+#ifndef _WIN32
+    (void)a;
+    return err_payload("vol_find_files 只支持 Windows（读 NTFS $MFT）");
+#endif
     std::string pattern = a["pattern"].as_str();
     int64_t limit = a.has("limit") && a["limit"].is_num() ? a["limit"].as_int(200) : 200;
     if (limit <= 0) limit = 200;
