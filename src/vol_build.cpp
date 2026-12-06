@@ -307,7 +307,7 @@ bool vol_supported() {
 
 #ifdef _WIN32
 
-int vol_build(const std::string& volume, const std::string& out_path, bool verbose) {
+int vol_build(const std::string& volume, const std::string& out_path, bool verbose, bool fast) {
     std::setvbuf(stdout, nullptr, _IONBF, 0);   // 进度要实时看到
     const double t_start = now_s();
 
@@ -352,53 +352,87 @@ int vol_build(const std::string& volume, const std::string& out_path, bool verbo
     med.StartFileReferenceNumber = 0;
     med.LowUsn = 0;
     med.HighUsn = jd.NextUsn;
-    size_t last_mark = 0;
-    for (;;) {
-        DWORD got = 0;
-        if (!DeviceIoControl(h, FSCTL_ENUM_USN_DATA, &med, sizeof(med), buf.data(), (DWORD)BUF, &got, nullptr))
-            break;
-        if (got < sizeof(USN)) break;
-        const BYTE* p = buf.data() + sizeof(USN);
-        const BYTE* end = buf.data() + got;
-        while (p + sizeof(USN_RECORD) <= end) {
-            const auto* r = reinterpret_cast<const USN_RECORD*>(p);
-            if (!r->RecordLength) break;
-            if (r->MajorVersion == 2) {
-                Raw x{};
-                x.frn = r->FileReferenceNumber;
-                x.parent = r->ParentFileReferenceNumber;
-                x.attr = (uint8_t)(r->FileAttributes & 0xFF);
-                x.name_off = (uint32_t)names.size();
-                std::string nm = u16_to_u8((const char*)p + r->FileNameOffset, r->FileNameLength);
-                x.name_len = (uint16_t)nm.size();
-                names += nm;
-                recs.push_back(x);
-            }
-            p += r->RecordLength;
-        }
-        med.StartFileReferenceNumber = *reinterpret_cast<const DWORDLONG*>(buf.data());
-        if (verbose && recs.size() - last_mark >= 1000000) {
-            last_mark = recs.size();
-            std::printf("[vol] 枚举 %zu 条 (%.0fs)\n", recs.size(), now_s() - t_start);
-        }
-    }
-    // 关键：枚举耗时数分钟，期间的增删**不在**枚举结果里（Usn > HighUsn 被过滤），
-    // 所以必须从 T0 追平到当前 NextUsn，并把 base_usn 写成追平后的值，
-    // 否则后续 sync 从 NextUsn 起读，这段窗口的变化永远补不回来。
+    // ── 骨架来源：ENUM（默认，完整性最好）或单遍 $MFT（--fast，快 2.5×，少 ~0.085% 记录）──
     Catchup cu;
-    const double t_cu0 = now_s();
     bool cu_ok = false;
-    if (t0_usn > 0) {
-        cu_ok = drain_usn(h, journal_id, t0_usn, &cu);
-        if (cu_ok && !cu.wrapped) base_usn = cu.to_usn;
+    double t_catchup = 0, t_enum = 0;
+    if (fast) {
+        std::vector<MftRec> mr;
+        MftStats ms;
+        const double tf0 = now_s();
+        if (!mft_scan(volume, &mr, &ms, 0, verbose)) { std::printf("[vol] $MFT 解析失败\n"); return 1; }
+        recs.clear();
+        recs.reserve(mr.size());
+        names.clear();
+        names.reserve(200u << 20);
+        for (const auto& r : mr) {
+            Raw x{};
+            x.frn = r.frn;
+            x.parent = r.parent;
+            // 目录位在 MFT 记录头 flags 的 0x0002（$STANDARD_INFORMATION 里没有）
+            x.attr = (uint8_t)((r.attr & 0xFF) | ((r.recflags & 0x0002) ? 0x10 : 0));
+            x.size = r.size;
+            if (r.mtime > 116444736000000000ull)                 // FILETIME -> unix 秒
+                x.mtime = (uint32_t)(r.mtime / 10000000ull - 11644473600ull);
+            x.name_off = (uint32_t)names.size();
+            x.name_len = (uint16_t)r.name.size();
+            names += r.name;
+            recs.push_back(x);
+        }
+        std::printf("[vol] 快路径（单遍 $MFT）：%zu 条 dirs=%llu files=%llu bytes=%.1fGB  %.1fs\n",
+                    recs.size(), (unsigned long long)ms.dirs, (unsigned long long)ms.files,
+                    (double)ms.bytes / 1073741824.0, now_s() - tf0);
+        std::vector<MftRec>().swap(mr);
+        if (recs.empty()) { std::printf("[vol] $MFT 结果为空\n"); return 1; }
+        t_enum = now_s() - t_start;
+    } else {
+        size_t last_mark = 0;
+        for (;;) {
+            DWORD got = 0;
+            if (!DeviceIoControl(h, FSCTL_ENUM_USN_DATA, &med, sizeof(med), buf.data(), (DWORD)BUF, &got, nullptr))
+                break;
+            if (got < sizeof(USN)) break;
+            const BYTE* p = buf.data() + sizeof(USN);
+            const BYTE* end = buf.data() + got;
+            while (p + sizeof(USN_RECORD) <= end) {
+                const auto* r = reinterpret_cast<const USN_RECORD*>(p);
+                if (!r->RecordLength) break;
+                if (r->MajorVersion == 2) {
+                    Raw x{};
+                    x.frn = r->FileReferenceNumber;
+                    x.parent = r->ParentFileReferenceNumber;
+                    x.attr = (uint8_t)(r->FileAttributes & 0xFF);
+                    x.name_off = (uint32_t)names.size();
+                    std::string nm = u16_to_u8((const char*)p + r->FileNameOffset, r->FileNameLength);
+                    x.name_len = (uint16_t)nm.size();
+                    names += nm;
+                    recs.push_back(x);
+                }
+                p += r->RecordLength;
+            }
+            med.StartFileReferenceNumber = *reinterpret_cast<const DWORDLONG*>(buf.data());
+            if (verbose && recs.size() - last_mark >= 1000000) {
+                last_mark = recs.size();
+                std::printf("[vol] 枚举 %zu 条 (%.0fs)\n", recs.size(), now_s() - t_start);
+            }
+        }
+        // 关键：枚举耗时数分钟，期间的增删**不在**枚举结果里（Usn > HighUsn 被过滤），
+        // 所以必须从 T0 追平到当前 NextUsn，并把 base_usn 写成追平后的值，
+        // 否则后续 sync 从 NextUsn 起读，这段窗口的变化永远补不回来。
+        const double t_cu0 = now_s();
+        cu_ok = false;
+        if (t0_usn > 0) {
+            cu_ok = drain_usn(h, journal_id, t0_usn, &cu);
+            if (cu_ok && !cu.wrapped) base_usn = cu.to_usn;
+        }
+        t_catchup = now_s() - t_cu0;
+        CloseHandle(h);
+        if (recs.empty()) { std::printf("[vol] 枚举结果为空\n"); return 1; }
+        t_enum = t_cu0 - t_start;      // 纯枚举耗时
     }
-    const double t_catchup = now_s() - t_cu0;
-    CloseHandle(h);
-    if (recs.empty()) { std::printf("[vol] 枚举结果为空\n"); return 1; }
-    const double t_enum = t_cu0 - t_start;      // 纯枚举耗时
 
     // 追平的事件要落到构建结果上；dir_stat 在下面统一重算，所以增删记录不会让计数失真
-    if (cu_ok && !cu.ev.empty()) apply_catchup(cu, recs, names);
+    if (!fast && cu_ok && !cu.ev.empty()) apply_catchup(cu, recs, names);
 
     // ── size / mtime：补读 raw $MFT ────────────────────────────────────────
     // 数据源选择：**记录骨架仍来自 ENUM，MFT 只按 frn 补 size+mtime**。
@@ -407,35 +441,37 @@ int vol_build(const std::string& volume, const std::string& out_path, bool verbo
     // ② USN_RECORD 本来就没有 size，增量（sync）也只能以 ENUM 的 frn 为锚；
     // ③ MFT 的 64 位 FRN = seq<<48|recno，与 ENUM/USN 同编码，可以直接 join。
     // 一致性保证：join 不增删记录，只填 size/mtime；对不上的记录 size 记 0 并计数（下面报）。
-    const double t_mft0 = now_s();
-    uint64_t size_hit = 0, size_miss = 0;
-    {
-        std::vector<MftSize> msz;
-        MftStats mst;
-        if (mft_scan_sizes(volume, &msz, &mst, 0, verbose)) {
-            std::sort(msz.begin(), msz.end(),
-                      [](const MftSize& a, const MftSize& b) { return a.frn < b.frn; });
-            for (auto& r : recs) {
-                auto it = std::lower_bound(msz.begin(), msz.end(), r.frn,
-                                           [](const MftSize& a, uint64_t f) { return a.frn < f; });
-                if (it == msz.end() || it->frn != r.frn) { ++size_miss; continue; }
-                uint64_t best = 0, ft = 0;
-                for (; it != msz.end() && it->frn == r.frn; ++it) {
-                    if (it->size > best) best = it->size;      // 基记录 + 扩展记录取最大
-                    if (it->mtime > ft) ft = it->mtime;        // 取最新修改时间
+    if (!fast) {
+        const double t_mft0 = now_s();
+        uint64_t size_hit = 0, size_miss = 0;
+        {
+            std::vector<MftSize> msz;
+            MftStats mst;
+            if (mft_scan_sizes(volume, &msz, &mst, 0, verbose)) {
+                std::sort(msz.begin(), msz.end(),
+                          [](const MftSize& a, const MftSize& b) { return a.frn < b.frn; });
+                for (auto& r : recs) {
+                    auto it = std::lower_bound(msz.begin(), msz.end(), r.frn,
+                                               [](const MftSize& a, uint64_t f) { return a.frn < f; });
+                    if (it == msz.end() || it->frn != r.frn) { ++size_miss; continue; }
+                    uint64_t best = 0, ft = 0;
+                    for (; it != msz.end() && it->frn == r.frn; ++it) {
+                        if (it->size > best) best = it->size;      // 基记录 + 扩展记录取最大
+                        if (it->mtime > ft) ft = it->mtime;        // 取最新修改时间
+                    }
+                    r.size = best;
+                    if (ft > 116444736000000000ull)                // FILETIME -> unix 秒
+                        r.mtime = (uint32_t)(ft / 10000000ull - 11644473600ull);
+                    ++size_hit;
                 }
-                r.size = best;
-                if (ft > 116444736000000000ull)                // FILETIME -> unix 秒
-                    r.mtime = (uint32_t)(ft / 10000000ull - 11644473600ull);
-                ++size_hit;
             }
+            std::printf("[vol] MFT join: size 命中 %llu / 未命中 %llu（未命中 size=0）  MFT 槽位=%llu 有效=%llu "
+                        "ext=%llu  %.1fs\n",
+                        (unsigned long long)size_hit, (unsigned long long)size_miss,
+                        (unsigned long long)mst.records, (unsigned long long)(mst.records - mst.skipped),
+                        (unsigned long long)mst.ext, now_s() - t_mft0);
+            std::vector<MftSize>().swap(msz);                      // 5.5M × 24B，用完立刻还
         }
-        std::printf("[vol] MFT join: size 命中 %llu / 未命中 %llu（未命中 size=0）  MFT 槽位=%llu 有效=%llu "
-                    "ext=%llu  %.1fs\n",
-                    (unsigned long long)size_hit, (unsigned long long)size_miss,
-                    (unsigned long long)mst.records, (unsigned long long)(mst.records - mst.skipped),
-                    (unsigned long long)mst.ext, now_s() - t_mft0);
-        std::vector<MftSize>().swap(msz);                      // 5.5M × 24B，用完立刻还
     }
 
     // ── 记录按 frn 升序（读侧 path_of / changed / verify 都要按 frn 二分）──
@@ -453,6 +489,9 @@ int vol_build(const std::string& volume, const std::string& out_path, bool verbo
     uint64_t root_frn = 0;
     uint32_t best = 0;
     for (auto& [k, v] : miss) if (v > best) { best = v; root_frn = k; }
+    // MFT 快路径：根的 $FILE_NAME.parent 指向自己（自父），不会出现在 miss 里 → 单独兜一层
+    if (root_frn == 0)
+        for (const auto& r : recs) if (r.parent == r.frn) { root_frn = r.frn; break; }
 
     // ── 目录索引：dir_idx 按 parent 排序（给后序累计用）──────────
     std::vector<uint32_t> dir_idx;
@@ -949,7 +988,7 @@ int vol_build(const std::string& volume, const std::string& out_path, bool verbo
 
 #else  // 非 Windows
 
-int vol_build(const std::string&, const std::string&, bool) {
+int vol_build(const std::string&, const std::string&, bool, bool) {
     std::printf("[vol] 只有 Windows/NTFS 支持 MFT 索引（本平台不支持）\n");
     return 2;
 }

@@ -13,6 +13,7 @@ struct MftRec {
     uint64_t mtime = 0;       // FILETIME（$STANDARD_INFORMATION 修改时间）
     std::string name;         // UTF-8
     uint16_t attr = 0;        // FILE_ATTRIBUTE_*（保留 16 位，REPARSE_POINT 不再丢）
+    uint16_t recflags = 0;    // MFT 记录头 flags：0x0001 使用中、0x0002 目录
 };
 
 struct MftSize {

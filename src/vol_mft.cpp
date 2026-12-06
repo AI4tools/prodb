@@ -322,6 +322,7 @@ bool mft_scan(const std::string& volume, std::vector<MftRec>* out, MftStats* st,
                          r.mtime = p.mtime;
                          r.name = p.name;
                          r.attr = (uint16_t)(p.attributes & 0xFFFF);
+                         r.recflags = p.flags;
                          out->push_back(std::move(r));
                      });
 }

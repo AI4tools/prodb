@@ -61,9 +61,12 @@ int cmd_vol(int argc, char** argv) {
             auto parent = std::filesystem::path(out).parent_path();
             if (!parent.empty()) std::filesystem::create_directories(parent);
         }
-        bool verbose = false;
-        for (int k = 2; k < argc; ++k) if (std::strcmp(argv[k], "--verbose") == 0) verbose = true;
-        return vol_build(volume, out, verbose);
+        bool verbose = false, fast = false;
+        for (int k = 2; k < argc; ++k) {
+            if (std::strcmp(argv[k], "--verbose") == 0) verbose = true;
+            if (std::strcmp(argv[k], "--fast") == 0) fast = true;
+        }
+        return vol_build(volume, out, verbose, fast);
     }
     if (sub == "info") {
         if (argc < 3) { usage(); return 2; }

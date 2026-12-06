@@ -36,7 +36,8 @@ struct VolCounts {
 };
 
 // 构建：把整卷枚举成快照。vol 形如 "F:"。成功返回 0。
-int vol_build(const std::string& volume, const std::string& out_path, bool verbose);
+int vol_build(const std::string& volume, const std::string& out_path, bool verbose,
+              bool fast = false);   // fast=true：单遍 $MFT（骨架+size 一起出），少 ~0.085% 记录
 
 // 查询：某路径的子树文件数/目录数。成功返回 0（path 不存在时 found=false 也算成功）。
 int vol_query(const std::string& snap_path, const std::string& path, VolCounts* out,
