@@ -360,14 +360,9 @@ Json tool_vol_dir_stats(const Json& a) {
     return j;
 }
 
-#endif // _WIN32
 
 // vol_find_files {pattern, limit?}
 Json tool_vol_find_files(const Json& a) {
-#ifndef _WIN32
-    (void)a;
-    return err_payload("vol_find_files 只支持 Windows（读 NTFS $MFT）");
-#endif
     std::string pattern = a["pattern"].as_str();
     int64_t limit = a.has("limit") && a["limit"].is_num() ? a["limit"].as_int(200) : 200;
     if (limit <= 0) limit = 200;
@@ -505,6 +500,15 @@ Json tool_vol_recent_changes(const Json& a) {
     j["ms"] = ms;
     return j;
 }
+
+#endif // _WIN32
+
+#ifndef _WIN32
+// 非 Windows：$MFT / USN 不可用，三个 vol 工具返回统一错误载荷（协议不缺工具）
+Json tool_vol_dir_stats(const Json&) { return err_payload("vol 工具只支持 Windows（读 NTFS $MFT）"); }
+Json tool_vol_find_files(const Json&) { return err_payload("vol 工具只支持 Windows（读 NTFS $MFT）"); }
+Json tool_vol_recent_changes(const Json&) { return err_payload("vol 工具只支持 Windows（读 NTFS $MFT）"); }
+#endif // !_WIN32
 
 // proj_search {query, limit?} —— 复用 find --json 的结构（FTS + LIKE 兜底）
 Json tool_proj_search(Db& db, const Json& a) {
