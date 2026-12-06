@@ -1,15 +1,15 @@
 #!/bin/bash
-# projdb 一条命令：源码 -> 可执行文件 + 空数据库
-#   ./build.sh              默认建到 ./data/projdb.db（已存在则只补 schema，不覆盖数据）
-#   PROJDB_DB=/path ./build.sh   指定库位置
+# prodb 一条命令：源码 -> 可执行文件 + 空数据库
+#   ./build.sh              默认建到 ./data/prodb.db（已存在则只补 schema，不覆盖数据）
+#   PRODB_DB=/path ./build.sh   指定库位置
 set -e
 cd "$(dirname "$0")"
 mkdir -p build data
 
 # MSYS 下 $(pwd) 是 /f/...，原生 exe 只认 F:/...；pwd -W 给 Windows 形式
 HERE="$(pwd -W 2>/dev/null || pwd)"
-DB="${PROJDB_DB:-$HERE/data/projdb.db}"
-export PROJDB_DB="$DB"
+DB="${PRODB_DB:-$HERE/data/prodb.db}"
+export PRODB_DB="$DB"
 
 # 平台差异：Windows 要求 .exe 后缀与静态链接；Linux/macOS 不需要
 EXE=""
@@ -46,15 +46,15 @@ else
   echo "[2/4] miniz up to date"
 fi
 
-echo "[3/4] compiling projdb ..."
+echo "[3/4] compiling prodb ..."
 g++ -std=c++20 -O2 -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers \
     -Isrc -Ivendor \
     src/common.cpp src/json.cpp src/textproc.cpp src/scanner.cpp src/db.cpp src/ai.cpp \
     src/cmd_ai.cpp src/hub_core.cpp src/hub_cmd.cpp src/vol_build.cpp src/vol_store.cpp src/vol_cmd.cpp src/vol_mft.cpp src/short_cmd.cpp src/proj_refresh.cpp src/mcp_vol.cpp src/main.cpp \
-    build/sqlite3.o build/libminiz.a -o "build/projdb$EXE" \
+    build/sqlite3.o build/libminiz.a -o "build/prodb$EXE" \
     $STDLINK -lpthread
 
-echo "[4/4] ok -> $(ls -lh "build/projdb$EXE" | awk '{print $5}') build/projdb$EXE"
+echo "[4/4] ok -> $(ls -lh "build/prodb$EXE" | awk '{print $5}') build/prodb$EXE"
 
 # ③ 建空库（幂等）：不动已有数据，只确保 schema 与 FTS 就绪
 if [ -f "$DB" ]; then
@@ -62,14 +62,14 @@ if [ -f "$DB" ]; then
 else
   echo "[db] 新建空库：$DB"
 fi
-"build/projdb$EXE" init
-"build/projdb$EXE" doctor | sed 's/^/     /'
+"build/prodb$EXE" init
+"build/prodb$EXE" doctor | sed 's/^/     /'
 
 cat <<EOF
 
 完成。接下来：
-  ./build/projdb${EXE} scan <你的项目根> --apply     # 扫目录建卡片
-  ./build/projdb${EXE} add  <某个项目> --purpose "..."  # 单个入库
-  ./build/projdb${EXE} find 寻路 --json              # 中文检索
+  ./build/prodb${EXE} scan <你的项目根> --apply     # 扫目录建卡片
+  ./build/prodb${EXE} add  <某个项目> --purpose "..."  # 单个入库
+  ./build/prodb${EXE} find 寻路 --json              # 中文检索
 空库是正常起点：项目 0 条，schema 齐全，随时可扫。
 EOF

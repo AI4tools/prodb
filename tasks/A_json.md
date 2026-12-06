@@ -1,7 +1,7 @@
 # 任务 A：实现 src/json.cpp（JSON 库）
 
 ## 背景
-项目 `projdb` 位于 `<PROJECT_ROOT>/projdb`，是 SQLite + C++ 的项目索引库。接口头文件已由总控写死，你只实现一个 .cpp。
+项目 `prodb` 位于 `<PROJECT_ROOT>/prodb`，是 SQLite + C++ 的项目索引库。接口头文件已由总控写死，你只实现一个 .cpp。
 
 ## 文件所有权（违反即作废）
 - 只准新建/覆盖：`src/json.cpp`
@@ -25,7 +25,7 @@
 
 ## 验收（你必须自己跑，把输出贴进最终回复）
 ```bash
-cd <PROJECT_ROOT>/projdb
+cd <PROJECT_ROOT>/prodb
 g++ -std=c++20 -O2 -Isrc -c src/json.cpp -o build/json.o
 ```
 然后写 `build/t_json.cpp` 自测并编译运行：

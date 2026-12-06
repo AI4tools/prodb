@@ -1,7 +1,15 @@
-// projdb/ai.cpp —— LLM 适配层实现（curl 子进程 + dry-run 自测）
+// prodb/ai.cpp —— LLM 适配层实现（curl 子进程 + dry-run 自测）
 #include "ai.hpp"
 #include "common.hpp"
 #include "json.hpp"
+
+namespace {
+// PRODB_AI_* 优先，PROJDB_AI_* 兼容改名前的配置
+inline const char* env2(const char* k, const char* oldk) {
+    if (const char* p = std::getenv(k); p && *p) return p;
+    return std::getenv(oldk);
+}
+}  // namespace
 
 #include <algorithm>
 #include <chrono>
@@ -16,7 +24,7 @@
 #include <thread>
 #include <vector>
 
-namespace projdb {
+namespace prodb {
 namespace {
 
 // ---------- 小工具（全部本地实现，避免依赖其它同事尚未就绪的 .cpp）----------
@@ -221,11 +229,11 @@ AiResp AiClient::complete(const std::string& system_prompt, const std::string& u
     for (const auto& h : cfg_.extra_headers) headers.push_back(h);
 
     // dry-run：只打印，不发网络请求；api_key 只留前 6 位
-    if (const char* dry = std::getenv("PROJDB_AI_DRY"); dry && std::string(dry) == "1") {
-        std::cerr << "[PROJDB_AI_DRY] url: " << cfg_.endpoint << "\n";
+    if (const char* dry = env2("PRODB_AI_DRY", "PROJDB_AI_DRY"); dry && std::string(dry) == "1") {
+        std::cerr << "[PRODB_AI_DRY] url: " << cfg_.endpoint << "\n";
         for (const auto& h : headers)
-            std::cerr << "[PROJDB_AI_DRY] header: " << mask_sensitive(h, cfg_.api_key) << "\n";
-        std::cerr << "[PROJDB_AI_DRY] body: " << body << "\n";
+            std::cerr << "[PRODB_AI_DRY] header: " << mask_sensitive(h, cfg_.api_key) << "\n";
+        std::cerr << "[PRODB_AI_DRY] body: " << body << "\n";
         r.error = "dry-run";
         return r;
     }
@@ -299,15 +307,15 @@ AiResp AiClient::complete_json(const std::string& system_prompt, const std::stri
 AiConfig load_ai_config() {
     AiConfig c;
 
-    if (const char* p = std::getenv("PROJDB_AI_ENDPOINT"); p && *p) c.endpoint = p;
-    if (const char* p = std::getenv("PROJDB_AI_MODEL");    p && *p) c.model = p;
-    if (const char* p = std::getenv("PROJDB_AI_PROXY");    p && *p) c.proxy = p;
-    if (const char* p = std::getenv("PROJDB_AI_TIMEOUT");  p && *p) {
+    if (const char* p = env2("PRODB_AI_ENDPOINT", "PROJDB_AI_ENDPOINT"); p && *p) c.endpoint = p;
+    if (const char* p = env2("PRODB_AI_MODEL", "PROJDB_AI_MODEL"); p && *p) c.model = p;
+    if (const char* p = env2("PRODB_AI_PROXY", "PROJDB_AI_PROXY"); p && *p) c.proxy = p;
+    if (const char* p = env2("PRODB_AI_TIMEOUT", "PROJDB_AI_TIMEOUT"); p && *p) {
         int v = std::atoi(p);
         if (v > 0) c.timeout_s = v;
     }
 
-    const char* key_vars[] = {"PROJDB_API_KEY", "OPENAI_API_KEY", "DEEPSEEK_API_KEY"};
+    const char* key_vars[] = {"PRODB_API_KEY", "OPENAI_API_KEY", "DEEPSEEK_API_KEY"};
     for (const char* k : key_vars) {
         if (const char* p = std::getenv(k); p && *p) { c.api_key = p; break; }
     }
@@ -317,7 +325,7 @@ AiConfig load_ai_config() {
     else if (const char* p = std::getenv("HOME"); p && *p) home = p;
 
     if (!home.empty()) {
-        std::string path = fwd(home) + "/.projdb/config.json";
+        std::string path = fwd(home) + "/.prodb/config.json";
         std::string text = read_limited(path, 1u << 20);
         if (!text.empty()) {
             auto parsed = Json::parse(text);
@@ -340,4 +348,4 @@ AiConfig load_ai_config() {
     return c;
 }
 
-} // namespace projdb
+} // namespace prodb

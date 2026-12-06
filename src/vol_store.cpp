@@ -29,7 +29,7 @@
 #include <psapi.h>
 #endif
 
-namespace projdb {
+namespace prodb {
 namespace fs = std::filesystem;
 namespace {
 
@@ -1412,14 +1412,14 @@ int vol_ls_files(const std::string& snap_path, const std::string& path, int limi
     if (with_size && !s.has_sizes) {
         std::fprintf(stderr,
             "[vol] 该快照没有 size 段（flags=0x%x，缺 bit8=0x100）—— 旧格式，--size 不可用。\n"
-            "      请用 `projdb vol build <X:> --out <snap>` 重建（旧快照其余功能不受影响）。\n",
+            "      请用 `prodb vol build <X:> --out <snap>` 重建（旧快照其余功能不受影响）。\n",
             (unsigned)s.hd->flags);
         return 3;
     }
     if (!s.children_ok) {
         std::fprintf(stderr,
             "[vol] 该快照没有 children 索引（flags=0x%x，缺 bit4=0x10）：%s\n"
-            "      这是旧格式快照，--files 需要记录级的父子区间；请用 `projdb vol build` 重建。\n"
+            "      这是旧格式快照，--files 需要记录级的父子区间；请用 `prodb vol build` 重建。\n"
             "      （query/info 等旧功能不受影响，仍可正常使用。）\n",
             (unsigned)s.hd->flags, snap_path.c_str());
         return 3;
@@ -2319,4 +2319,4 @@ int vol_info(const std::string&) {
 
 #endif
 
-} // namespace projdb
+} // namespace prodb

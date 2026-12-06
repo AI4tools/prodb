@@ -1,4 +1,4 @@
-// projdb/textproc.hpp —— 中文检索预处理（实现由 textproc.cpp 提供）
+// prodb/textproc.hpp —— 中文检索预处理（实现由 textproc.cpp 提供）
 //
 // 核心结论（已实测）：
 //   trigram tokenizer 对 <3 字符的查询永不命中，中文两字词（截图/寻路/武器）全废；
@@ -9,7 +9,7 @@
 #include <string_view>
 #include <vector>
 
-namespace projdb {
+namespace prodb {
 
 // 把文本切成 FTS5 索引形态：CJK 按相邻两字一组（单字段保留原字），
 // 非 CJK 段原样保留。结果用单空格分隔。
@@ -33,4 +33,4 @@ std::string sql_like_escape(std::string_view s);
 // 自检：跑全部内建断言，返回失败条数（0 = 全过），并向 out 打印明细
 int textproc_selftest(std::string* out = nullptr);
 
-} // namespace projdb
+} // namespace prodb

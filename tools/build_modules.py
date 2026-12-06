@@ -22,9 +22,9 @@ import sys
 sys.stdout.reconfigure(encoding='utf-8', errors='replace')
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-PROJDB = os.path.join(ROOT, 'build', 'projdb.exe').replace('\\', '/')
-DB = os.environ.get('PROJDB_DB', os.path.join(ROOT, 'data', 'projdb.db')).replace('\\', '/')
-ENV = dict(os.environ, PROJDB_DB=DB)
+PRODB = os.path.join(ROOT, 'build', 'prodb.exe').replace('\\', '/')
+DB = os.environ.get('PRODB_DB', os.path.join(ROOT, 'data', 'prodb.db')).replace('\\', '/')
+ENV = dict(os.environ, PRODB_DB=DB)
 NODE = os.environ.get('NODE_BIN', 'node')
 CB_ENTRY = os.environ.get('CODEBUDDY_ENTRY', 'codebuddy')   # 需要时用 env 指定 CLI 入口
 MODEL = os.environ.get('GEN_MODEL', 'hy4flash')
@@ -219,7 +219,7 @@ def write_modules(proj_name, mods):
     con.commit()
     con.close()
     # 重建 FTS（模块摘要拼进项目的检索文本）
-    subprocess.run([PROJDB, 'reindex'], capture_output=True, env=ENV)
+    subprocess.run([PRODB, 'reindex'], capture_output=True, env=ENV)
     return len(mods)
 
 

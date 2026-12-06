@@ -1,4 +1,4 @@
-// projdb/ai.hpp —— LLM 适配层（实现由 ai.cpp 提供）
+// prodb/ai.hpp —— LLM 适配层（实现由 ai.cpp 提供）
 //
 // 设计：HTTP 走 curl 子进程（Windows 自带 curl.exe，天然支持 HTTPS + 代理），
 // 不用 WinHTTP/WinSock，避免 TLS 与代理的坑。
@@ -8,12 +8,12 @@
 #include <vector>
 #include <optional>
 
-namespace projdb {
+namespace prodb {
 
 struct AiConfig {
     std::string endpoint = "https://api.openai.com/v1/chat/completions";
     std::string model    = "gpt-4o-mini";
-    std::string api_key;          // 空则依次读 PROJDB_API_KEY / OPENAI_API_KEY / DEEPSEEK_API_KEY
+    std::string api_key;          // 空则依次读 PRODB_API_KEY / OPENAI_API_KEY / DEEPSEEK_API_KEY
     double temperature = 0.2;
     int    timeout_s   = 120;
     std::string proxy;            // 例 http://127.0.0.1:7897，空=直连
@@ -59,7 +59,7 @@ private:
     AiConfig cfg_;
 };
 
-// 从环境变量装载配置；nlohmann 风格键取自 ~/.projdb/config.json（若存在）
+// 从环境变量装载配置；nlohmann 风格键取自 ~/.prodb/config.json（若存在）
 AiConfig load_ai_config();
 
-} // namespace projdb
+} // namespace prodb

@@ -1,5 +1,5 @@
-# projdb -- one command: source -> binary + empty database
-#   make            编译 + 建空库 ./data/projdb.db
+# prodb -- one command: source -> binary + empty database
+#   make            编译 + 建空库 ./data/prodb.db
 #   make test       端到端验收（自造假工程，不依赖本机数据）
 #   make gate       发布前隐私闸门
 #   make clean      删产物（不动 data/）
@@ -8,7 +8,7 @@ CXX      ?= g++
 CC       ?= gcc
 # MSYS 下 $(CURDIR) 是 /f/...，原生 exe 只认 F:/...；优先用 pwd -W
 PWDW     := $(shell pwd -W 2>/dev/null || pwd)
-DB       ?= $(PWDW)/data/projdb.db
+DB       ?= $(PWDW)/data/prodb.db
 UNAME_S  := $(shell uname -s)
 
 ifeq ($(OS),Windows_NT)
@@ -51,23 +51,23 @@ build/libminiz.a: $(CSRC) vendor/miniz.h vendor/miniz_common.h vendor/miniz_zip.
 	$(CC) -O2 -w -Ivendor -c vendor/miniz_zip.c   -o build/mz/miniz_zip.o
 	$(AR) rcs $@ build/mz/miniz.o build/mz/miniz_tdef.o build/mz/miniz_tinfl.o build/mz/miniz_zip.o
 
-build/projdb$(EXE): $(SRC) $(HDR) build/sqlite3.o build/libminiz.a
+build/prodb$(EXE): $(SRC) $(HDR) build/sqlite3.o build/libminiz.a
 	@mkdir -p build
 	$(CXX) $(CXXFLAGS) $(SRC) build/sqlite3.o build/libminiz.a -o $@ $(LDFLAGS_STATIC) -lpthread
 
-db: build/projdb$(EXE)
+db: build/prodb$(EXE)
 	@mkdir -p data
 	@if [ -f "$(DB)" ]; then echo "[db] exists, checking schema: $(DB)"; else echo "[db] creating empty db: $(DB)"; fi
-	@PROJDB_DB="$(DB)" ./build/projdb$(EXE) init
-	@PROJDB_DB="$(DB)" ./build/projdb$(EXE) doctor | sed 's/^/     /'
+	@PRODB_DB="$(DB)" ./build/prodb$(EXE) init
+	@PRODB_DB="$(DB)" ./build/prodb$(EXE) doctor | sed 's/^/     /'
 	@echo
-	@echo "OK. next: ./build/projdb$(EXE) scan <root> --apply"
+	@echo "OK. next: ./build/prodb$(EXE) scan <root> --apply"
 
-test: build/projdb$(EXE)
+test: build/prodb$(EXE)
 	bash tests/acceptance.sh
 
 gate:
 	bash tests/privacy_gate.sh
 
 clean:
-	rm -rf build/*.o build/projdb build/projdb.exe
+	rm -rf build/*.o build/prodb build/prodb.exe

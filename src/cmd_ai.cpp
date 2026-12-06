@@ -1,4 +1,4 @@
-// projdb/cmd_ai.cpp —— AI 适配：一句话定位 / 关键词批量生成 / 卡片补全
+// prodb/cmd_ai.cpp —— AI 适配：一句话定位 / 关键词批量生成 / 卡片补全
 #include "app.hpp"
 #include "common.hpp"
 #include "json.hpp"
@@ -9,7 +9,7 @@
 #include <thread>
 #include <chrono>
 
-namespace projdb {
+namespace prodb {
 
 // ───────────────────── 材料收集 ─────────────────────
 std::string build_material(Db& db, int64_t pid, size_t budget) {
@@ -203,7 +203,7 @@ static void log_job(Ctx& c, int64_t pid, const std::string& kind, const std::str
 
 // ───────────────────── 命令入口 ─────────────────────
 static int ai_one(Ctx& c, const Args& a, const std::string& kind) {
-    if (a.pos.size() < 2) die("usage: projdb ai " + kind + " <ref> [--write] [--dry]");
+    if (a.pos.size() < 2) die("usage: prodb ai " + kind + " <ref> [--write] [--dry]");
     int64_t pid = resolve_ref(c.db, a.pos[1]);
     if (!pid) die("project not found: " + a.pos[1]);
 
@@ -240,7 +240,7 @@ static int ai_batch(Ctx& c, const Args& a, const std::string& kind) {
 
     std::vector<int64_t> ids;
     if (!all) {
-        if (a.pos.size() < 2) die("usage: projdb ai " + kind + " <ref>|--all [--limit N] [--write]");
+        if (a.pos.size() < 2) die("usage: prodb ai " + kind + " <ref>|--all [--limit N] [--write]");
         int64_t pid = resolve_ref(c.db, a.pos[1]);
         if (!pid) die("project not found: " + a.pos[1]);
         ids.push_back(pid);
@@ -288,7 +288,7 @@ static int ai_batch(Ctx& c, const Args& a, const std::string& kind) {
 }
 
 int cmd_ai(Ctx& c, const Args& a) {
-    if (a.pos.empty()) die("usage: projdb ai summary|keywords|fill <ref> [--all] [--write] [--dry]");
+    if (a.pos.empty()) die("usage: prodb ai summary|keywords|fill <ref> [--all] [--write] [--dry]");
     std::string sub = a.pos[0];
     if (sub == "summary")  return ai_one(c, a, "summary");
     if (sub == "keywords") return ai_batch(c, a, "keywords");
@@ -306,4 +306,4 @@ int cmd_ai(Ctx& c, const Args& a) {
     die("unknown ai subcommand: " + sub);
 }
 
-} // namespace projdb
+} // namespace prodb

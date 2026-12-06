@@ -1,7 +1,7 @@
 # 任务 D：实现 src/ai.cpp（LLM 适配层）
 
 ## 背景
-项目 `projdb` 位于 `<PROJECT_ROOT>/projdb`。这一层负责把项目卡片的原始材料喂给大模型，拿回「一句话定位 / 关键词 / 怎么用」。必须能在**没有 API key** 的情况下也编译通过并可自测（dry-run）。接口头文件已写死。
+项目 `prodb` 位于 `<PROJECT_ROOT>/prodb`。这一层负责把项目卡片的原始材料喂给大模型，拿回「一句话定位 / 关键词 / 怎么用」。必须能在**没有 API key** 的情况下也编译通过并可自测（dry-run）。接口头文件已写死。
 
 ## 文件所有权（违反即作废）
 - 只准新建/覆盖：`src/ai.cpp`
@@ -33,7 +33,7 @@
    ```
 2. 转义函数 `jesc(s)`：`"`→`\"`，`\`→`\\`，换行→`\n`，回车→`\r`，制表→`\t`，其他 <0x20 → `\u00XX`。UTF-8 中文原样保留。
 3. headers：`Content-Type: application/json`；ak 非空时加 `Authorization: Bearer <ak>`；再加 `cfg.extra_headers`。
-4. **dry-run**：环境变量 `PROJDB_AI_DRY=1` 时，把请求 URL/headers/body 打印到 stderr，返回 `{ok=false, error="dry-run", http_code=0}`，**不发网络请求**。
+4. **dry-run**：环境变量 `PRODB_AI_DRY=1` 时，把请求 URL/headers/body 打印到 stderr，返回 `{ok=false, error="dry-run", http_code=0}`，**不发网络请求**。
 5. 失败重试 `cfg.max_retries` 次（仅对网络失败/5xx 重试，4xx 不重试），每次重试 sleep 1 秒。
 6. 解析响应：用 `Json::parse` 取 `choices[0].message.content` → `content`；`usage.prompt_tokens`/`completion_tokens` → `tokens_in/out`。`raw` 存响应前 4000 字。
 7. 若响应不是预期结构，`ok=false`，error 写 `raw` 前 200 字。
@@ -43,9 +43,9 @@
 
 ### `load_ai_config()`
 按顺序读取：
-- 环境变量 `PROJDB_AI_ENDPOINT`、`PROJDB_AI_MODEL`、`PROJDB_AI_PROXY`、`PROJDB_AI_TIMEOUT`
-- api_key：`PROJDB_API_KEY` → `OPENAI_API_KEY` → `DEEPSEEK_API_KEY`
-- 若存在 `%USERPROFILE%/.projdb/config.json`，用 `Json::parse` 读完用它覆盖上面所有字段（键名同环境变量去掉前缀：`endpoint`,`model`,`api_key`,`proxy`,`timeout_s`）
+- 环境变量 `PRODB_AI_ENDPOINT`、`PRODB_AI_MODEL`、`PRODB_AI_PROXY`、`PRODB_AI_TIMEOUT`
+- api_key：`PRODB_API_KEY` → `OPENAI_API_KEY` → `DEEPSEEK_API_KEY`
+- 若存在 `%USERPROFILE%/.prodb/config.json`，用 `Json::parse` 读完用它覆盖上面所有字段（键名同环境变量去掉前缀：`endpoint`,`model`,`api_key`,`proxy`,`timeout_s`）
 
 ## 实现要求补充
 - 只依赖 C++20 标准库 + `<cstdlib>` 的 `std::system`。
@@ -54,17 +54,17 @@
 
 ## 验收（你必须自己跑，贴输出）
 ```bash
-cd <PROJECT_ROOT>/projdb
+cd <PROJECT_ROOT>/prodb
 g++ -std=c++20 -O2 -Wall -Isrc -c src/ai.cpp -o build/ai.o
 ```
 写 `build/t_ai.cpp`：
-- `PROJDB_AI_DRY=1` 时调 `complete("你是助手","测试一下")`，把 stderr 里的 body 抓到文件
+- `PRODB_AI_DRY=1` 时调 `complete("你是助手","测试一下")`，把 stderr 里的 body 抓到文件
 - 验证 body 是合法 JSON（用 `Json::parse` 解析成功）
 - 验证中文没被破坏
 - 编译需要 json.cpp（同事产物）：若 `build/json.o` 不存在，就只做 `-c` 编译验证，并在回复里注明 `LINK=SKIPPED(json.o 未就绪)`
 
 ```bash
-g++ -std=c++20 -O2 -Isrc build/t_ai.cpp build/ai.o build/json.o -o build/t_ai.exe && PROJDB_AI_DRY=1 ./build/t_ai.exe
+g++ -std=c++20 -O2 -Isrc build/t_ai.cpp build/ai.o build/json.o -o build/t_ai.exe && PRODB_AI_DRY=1 ./build/t_ai.exe
 ```
 
 ## 最终回复格式

@@ -4,7 +4,7 @@
 #include <cstdio>
 #include <unordered_set>
 
-namespace projdb {
+namespace prodb {
 namespace {
 
 // Decode one UTF-8 code point starting at i. Invalid lead bytes (or
@@ -234,4 +234,4 @@ int textproc_selftest(std::string* out) {
     return fails;
 }
 
-} // namespace projdb
+} // namespace prodb

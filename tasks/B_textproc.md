@@ -1,7 +1,7 @@
 # 任务 B：实现 src/textproc.cpp（中文 bigram 检索预处理）
 
 ## 背景
-项目 `projdb` 位于 `<PROJECT_ROOT>/projdb`，SQLite FTS5 全文本检索层。**中文必须走 bigram 预处理**，这是实测结论：trigram tokenizer 对 <3 字符查询永不命中；unicode61 把整段中文当一个 token。接口头文件已写死。
+项目 `prodb` 位于 `<PROJECT_ROOT>/prodb`，SQLite FTS5 全文本检索层。**中文必须走 bigram 预处理**，这是实测结论：trigram tokenizer 对 <3 字符查询永不命中；unicode61 把整段中文当一个 token。接口头文件已写死。
 
 ## 文件所有权（违反即作废）
 - 只准新建/覆盖：`src/textproc.cpp`
@@ -60,7 +60,7 @@
 
 ## 验收（你必须自己跑，贴输出）
 ```bash
-cd <PROJECT_ROOT>/projdb
+cd <PROJECT_ROOT>/prodb
 g++ -std=c++20 -O2 -Wall -Isrc -c src/textproc.cpp -o build/textproc.o
 ```
 写 `build/t_textproc.cpp` 调用 `textproc_selftest(&s)` 打印明细：

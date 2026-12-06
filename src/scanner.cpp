@@ -1,4 +1,4 @@
-// projdb/scanner.cpp —— 文件系统扫描（实现见 scanner.hpp）
+// prodb/scanner.cpp —— 文件系统扫描（实现见 scanner.hpp）
 #include "scanner.hpp"
 
 #include <algorithm>
@@ -25,7 +25,7 @@
 #include <windows.h>
 #endif
 
-namespace projdb {
+namespace prodb {
 namespace fs = std::filesystem;
 namespace {
 
@@ -605,4 +605,4 @@ std::string detect_kind(const ScanResult& r) {
     return "other";
 }
 
-} // namespace projdb
+} // namespace prodb

@@ -1,5 +1,5 @@
 // hub.hpp —— resource-hub 的 C++ 实现：文件资源库（第二套库）
-// 与 projdb 共用 Db/Json/common 基础设施；独立 db，独立 schema，独立 CLI 子树。
+// 与 prodb 共用 Db/Json/common 基础设施；独立 db，独立 schema，独立 CLI 子树。
 #pragma once
 #include "db.hpp"
 #include "json.hpp"
@@ -9,7 +9,7 @@
 #include <set>
 #include <cstdint>
 
-namespace projdb {
+namespace prodb {
 
 // 由 main.cpp 提供（app.hpp）
 void out_json(const Json& j);
@@ -125,4 +125,4 @@ int hub_set(HubCtx& c, const HubArgs& a);
 int hub_stash(HubCtx& c, const HubArgs& a);
 int hub_report(HubCtx& c, const HubArgs& a);
 
-} // namespace projdb
+} // namespace prodb

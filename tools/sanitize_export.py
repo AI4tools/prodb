@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""脱敏导出 / 就地脱敏：把本地 projdb 数据变成可以对外发布的东西。
+"""脱敏导出 / 就地脱敏：把本地 prodb 数据变成可以对外发布的东西。
 
 两条通道：
 
   1) 导出脱敏数据库（默认）
-        python tools/sanitize_export.py --out dist/projdb.public.db
-     复制 schema + 全部业务行，逐字段脱敏后重建 FTS（project_fts 交给 projdb reindex，
+        python tools/sanitize_export.py --out dist/prodb.public.db
+     复制 schema + 全部业务行，逐字段脱敏后重建 FTS（project_fts 交给 prodb reindex，
      note_fts 用与 src/textproc.cpp 一致的 bigram 重建），最后自检「0 命中」。
      符号表默认截断到 --max-symbols（默认 5000）；要全量就 --max-symbols 0。
 
@@ -40,8 +40,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent          # 仓库根
 SCHEMA = ROOT / "schema" / "schema.sql"
-DEFAULT_SRC = ROOT / "data" / "projdb.db"
-PROJDB_EXE = ROOT / "build" / "projdb.exe"
+DEFAULT_SRC = ROOT / "data" / "prodb.db"
+PRODB_EXE = ROOT / "build" / "prodb.exe"
 
 # ── 账号/环境名：把自己的标识换成占位符（大小写不敏感） ──
 PERSONAL = [
@@ -252,7 +252,7 @@ def export_db(src: Path, out: Path, max_symbols: int) -> int:
             drops[table] = dropped
         d.commit()
 
-    # note_fts：bigram 重建（project_fts 由 projdb reindex 负责）
+    # note_fts：bigram 重建（project_fts 由 prodb reindex 负责）
     d.execute("DELETE FROM note_fts")
     for nid, body, tags in d.execute("SELECT id, body, tags FROM note"):
         d.execute(
@@ -297,13 +297,13 @@ def verify_db(db: Path) -> int:
     return 0 if not bad and not raw_bad else 1
 
 
-def run_projdb(db: Path, *args: str) -> int:
-    if not PROJDB_EXE.exists():
-        print(f"[warn] 没找到 {PROJDB_EXE}，跳过 reindex/doctor（先跑 build.sh）", file=sys.stderr)
+def run_prodb(db: Path, *args: str) -> int:
+    if not PRODB_EXE.exists():
+        print(f"[warn] 没找到 {PRODB_EXE}，跳过 reindex/doctor（先跑 build.sh）", file=sys.stderr)
         return 0
-    env = dict(os.environ, PROJDB_DB=str(db))
+    env = dict(os.environ, PRODB_DB=str(db))
     for a in args:
-        p = subprocess.run([str(PROJDB_EXE), a], cwd=str(ROOT), env=env,
+        p = subprocess.run([str(PRODB_EXE), a], cwd=str(ROOT), env=env,
                            capture_output=True, text=True, encoding="utf-8", errors="replace")
         print(f"[{a}] rc={p.returncode} {p.stdout.strip()[:400]} {p.stderr.strip()[:200]}")
         if p.returncode != 0:
@@ -344,15 +344,15 @@ def scrub_tree(target: Path, exts: set[str], apply: bool) -> int:
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description="projdb 数据脱敏 / 发布前自检")
-    ap.add_argument("--src", type=Path, default=DEFAULT_SRC, help="源库（默认 data/projdb.db）")
-    ap.add_argument("--out", type=Path, default=ROOT / "dist" / "projdb.public.db", help="导出目标")
+    ap = argparse.ArgumentParser(description="prodb 数据脱敏 / 发布前自检")
+    ap.add_argument("--src", type=Path, default=DEFAULT_SRC, help="源库（默认 data/prodb.db）")
+    ap.add_argument("--out", type=Path, default=ROOT / "dist" / "prodb.public.db", help="导出目标")
     ap.add_argument("--max-symbols", type=int, default=5000, help="符号表上限，0 = 全量")
     ap.add_argument("--scrub", type=Path, help="就地脱敏文本目录（与导出互斥）")
     ap.add_argument("--ext", default="md,json,py,sh,html,yml,yaml,txt", help="--scrub 处理的扩展名")
     ap.add_argument("--apply", action="store_true", help="--scrub 时真正写回（默认只看不改）")
     ap.add_argument("--verify-only", type=Path, help="只对某个库做敏感词自检")
-    ap.add_argument("--no-projdb", action="store_true", help="导出后不跑 reindex/doctor")
+    ap.add_argument("--no-prodb", action="store_true", help="导出后不跑 reindex/doctor")
     a = ap.parse_args()
 
     if a.verify_only:
@@ -365,8 +365,8 @@ def main() -> int:
     rc = export_db(a.src.resolve(), a.out.resolve(), a.max_symbols)
     if rc:
         return rc
-    if not a.no_projdb:
-        run_projdb(a.out.resolve(), "reindex", "doctor")
+    if not a.no_prodb:
+        run_prodb(a.out.resolve(), "reindex", "doctor")
     return verify_db(a.out.resolve())
 
 

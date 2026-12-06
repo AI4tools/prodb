@@ -8,7 +8,7 @@ import time
 
 sys.stdout.reconfigure(encoding='utf-8', errors='replace')
 _HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-DB = os.environ.get('PROJDB_DB', os.path.join(_HERE, 'data', 'projdb.db'))
+DB = os.environ.get('PRODB_DB', os.path.join(_HERE, 'data', 'prodb.db'))
 CODE = {'.cs', '.cpp', '.cc', '.cxx', '.c', '.h', '.hpp', '.hxx', '.py', '.js', '.ts',
         '.jsx', '.tsx', '.java', '.kt', '.lua', '.rs', '.go', '.sh', '.ps1',
         '.glsl', '.hlsl', '.shader', '.compute'}

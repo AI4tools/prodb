@@ -1,4 +1,4 @@
-// projdb/common.cpp
+// prodb/common.cpp
 #include "common.hpp"
 #include <filesystem>
 #include <fstream>
@@ -17,7 +17,7 @@
 
 namespace fs = std::filesystem;
 
-namespace projdb {
+namespace prodb {
 
 // ---------------- 字符串 ----------------
 std::string trim(std::string_view s) {
@@ -213,7 +213,7 @@ std::string temp_file(const std::string& suffix) {
     int pid = (int)getpid();
 #endif
     char name[160];
-    std::snprintf(name, sizeof name, "%s/projdb_%d_%u%s",
+    std::snprintf(name, sizeof name, "%s/prodb_%d_%u%s",
                   dir.c_str(), pid, (unsigned)seq.fetch_add(1), suffix.c_str());
     return std::string(name);
 }
@@ -221,7 +221,7 @@ std::string temp_file(const std::string& suffix) {
 // ---------------- 日志 ----------------
 void log_info(const char* fmt, ...) {
     va_list ap; va_start(ap, fmt);
-    std::fprintf(stderr, "[projdb] ");
+    std::fprintf(stderr, "[prodb] ");
     std::vfprintf(stderr, fmt, ap);
     std::fprintf(stderr, "\n");
     va_end(ap);
@@ -229,10 +229,10 @@ void log_info(const char* fmt, ...) {
 
 void log_err(const char* fmt, ...) {
     va_list ap; va_start(ap, fmt);
-    std::fprintf(stderr, "[projdb][ERR] ");
+    std::fprintf(stderr, "[prodb][ERR] ");
     std::vfprintf(stderr, fmt, ap);
     std::fprintf(stderr, "\n");
     va_end(ap);
 }
 
-} // namespace projdb
+} // namespace prodb

@@ -1,4 +1,4 @@
-// projdb/main.cpp —— CLI 主体：增删改查 + 扫描 + 诊断
+// prodb/main.cpp —— CLI 主体：增删改查 + 扫描 + 诊断
 #include "app.hpp"
 #include "common.hpp"
 #include "json.hpp"
@@ -20,12 +20,12 @@
 #include <shellapi.h>
 #endif
 
-namespace projdb {
+namespace prodb {
 
 // proj_refresh.cpp 单独编译成一个 TU（build.sh / Makefile 的 SRC 里已加入 src/proj_refresh.cpp），
 // 这里只保留声明，不要再 #include 实现文件（否则重复定义）。
 int cmd_refresh(Ctx& c, const Args& a);
-// mcp_vol.cpp：stdio JSON-RPC 服务（projdb mcp）
+// mcp_vol.cpp：stdio JSON-RPC 服务（prodb mcp）
 int cmd_mcp(Ctx& c, const Args& a);
 
 // ───────────────────────── 输出 ─────────────────────────
@@ -155,7 +155,7 @@ static int cmd_init(Ctx& c, const Args& a) {
 
 // ───────────────────────── add ─────────────────────────
 static int cmd_add(Ctx& c, const Args& a) {
-    if (a.pos.empty()) die("usage: projdb add <path> [--purpose ..] [--tag a,b] [--no-scan]");
+    if (a.pos.empty()) die("usage: prodb add <path> [--purpose ..] [--tag a,b] [--no-scan]");
     std::string p = norm_path(a.pos[0]);
     if (!is_dir(p)) die("not a directory: " + p);
 
@@ -283,7 +283,7 @@ static Json project_json(Db& db, int64_t id, bool detail) {
 }
 
 static int cmd_get(Ctx& c, const Args& a) {
-    if (a.pos.empty()) die("usage: projdb get <id|name|path> [--json]");
+    if (a.pos.empty()) die("usage: prodb get <id|name|path> [--json]");
     int64_t id = resolve_ref(c.db, a.pos[0]);
     if (!id) die("project not found: " + a.pos[0]);
     Json j = project_json(c.db, id, true);
@@ -367,7 +367,7 @@ static int cmd_ls(Ctx& c, const Args& a) {
 
 // ───────────────────────── find ─────────────────────────
 static int cmd_find(Ctx& c, const Args& a) {
-    if (a.pos.empty()) die("usage: projdb find <query> [--limit N] [--json]");
+    if (a.pos.empty()) die("usage: prodb find <query> [--limit N] [--json]");
     std::string qtext = join(a.pos, " ");
     int limit = a.has("limit") ? std::atoi(a.get("limit").c_str()) : 10;
 
@@ -440,7 +440,7 @@ static const std::set<std::string> kSettable = {
 };
 
 static int cmd_set(Ctx& c, const Args& a) {
-    if (a.pos.empty()) die("usage: projdb set <id|name> --purpose '...' [--status active]");
+    if (a.pos.empty()) die("usage: prodb set <id|name> --purpose '...' [--status active]");
     int64_t id = resolve_ref(c.db, a.pos[0]);
     if (!id) die("project not found: " + a.pos[0]);
 
@@ -487,7 +487,7 @@ static int cmd_set(Ctx& c, const Args& a) {
 
 // ───────────────────────── rm ─────────────────────────
 static int cmd_rm(Ctx& c, const Args& a) {
-    if (a.pos.empty()) die("usage: projdb rm <id|name> [--hard]");
+    if (a.pos.empty()) die("usage: prodb rm <id|name> [--hard]");
     int64_t id = resolve_ref(c.db, a.pos[0]);
     if (!id) die("project not found: " + a.pos[0]);
     Json old = project_json(c.db, id, false);
@@ -509,7 +509,7 @@ static int cmd_rm(Ctx& c, const Args& a) {
 
 // ───────────────────────── tag / kw ─────────────────────────
 static int cmd_tag(Ctx& c, const Args& a) {
-    if (a.pos.size() < 2) die("usage: projdb tag add|rm <proj> <t1,t2>");
+    if (a.pos.size() < 2) die("usage: prodb tag add|rm <proj> <t1,t2>");
     std::string sub = a.pos[0];
     int64_t id = resolve_ref(c.db, a.pos[1]);
     if (!id) die("project not found: " + a.pos[1]);
@@ -522,14 +522,14 @@ static int cmd_tag(Ctx& c, const Args& a) {
             c.db.run_params("DELETE FROM project_tag WHERE project_id=? AND tag_id IN (SELECT id FROM tag WHERE name=?)",
                             {std::to_string(id), s});
         }
-    } else die("usage: projdb tag add|rm <proj> <tags>");
+    } else die("usage: prodb tag add|rm <proj> <tags>");
     c.db.reindex_fts(id);
     std::printf("tag %s ok id=%lld\n", sub.c_str(), (long long)id);
     return 0;
 }
 
 static int cmd_kw(Ctx& c, const Args& a) {
-    if (a.pos.size() < 2) die("usage: projdb kw add|rm|ls <proj> [terms]");
+    if (a.pos.size() < 2) die("usage: prodb kw add|rm|ls <proj> [terms]");
     std::string sub = a.pos[0];
     int64_t id = resolve_ref(c.db, a.pos[1]);
     if (!id) die("project not found: " + a.pos[1]);
@@ -554,7 +554,7 @@ static int cmd_kw(Ctx& c, const Args& a) {
     else if (sub == "rm") {
         for (auto& s : ts) c.db.run_params("DELETE FROM keyword WHERE project_id=? AND term=?", {std::to_string(id), s});
         c.db.reindex_fts(id);
-    } else die("usage: projdb kw add|rm|ls <proj> [terms]");
+    } else die("usage: prodb kw add|rm|ls <proj> [terms]");
     std::printf("kw %s ok id=%lld n=%zu\n", sub.c_str(), (long long)id, ts.size());
     return 0;
 }
@@ -739,7 +739,7 @@ static int cmd_doctor(Ctx& c, const Args& a) {
 
 // ───────────────────────── sql / reindex ─────────────────────────
 static int cmd_sql(Ctx& c, const Args& a) {
-    if (a.pos.empty()) die("usage: projdb sql \"SELECT ...\"");
+    if (a.pos.empty()) die("usage: prodb sql \"SELECT ...\"");
     std::string sql = join(a.pos, " ");
     auto q = c.db.query(sql);
     if (!q.ok) die(q.error);
@@ -783,7 +783,7 @@ static int cmd_note(Ctx& c, const Args& a) {
     std::string sub = a.pos.empty() ? "ls" : a.pos[0];
 
     if (sub == "add") {
-        if (a.pos.size() < 2) die("usage: projdb note add \"文本\" [--project ref] [--tags a,b]");
+        if (a.pos.size() < 2) die("usage: prodb note add \"文本\" [--project ref] [--tags a,b]");
         std::vector<std::string> parts(a.pos.begin() + 1, a.pos.end());
         std::string body = join(parts, " ");
         std::string pid = "NULL";
@@ -809,7 +809,7 @@ static int cmd_note(Ctx& c, const Args& a) {
     }
 
     if (sub == "rm") {
-        if (a.pos.size() < 2) die("usage: projdb note rm <id>");
+        if (a.pos.size() < 2) die("usage: prodb note rm <id>");
         std::string id = a.pos[1];
         c.db.run_params("DELETE FROM note_fts WHERE rowid=?", {id});
         c.db.run_params("DELETE FROM note WHERE id=?", {id});
@@ -818,7 +818,7 @@ static int cmd_note(Ctx& c, const Args& a) {
     }
 
     if (sub == "search") {
-        if (a.pos.size() < 2) die("usage: projdb note search <query>");
+        if (a.pos.size() < 2) die("usage: prodb note search <query>");
         std::string mq = build_fts_query(join(std::vector<std::string>(a.pos.begin() + 1, a.pos.end()), " "));
         if (mq.empty()) die("empty query");
         auto q = c.db.query_params(
@@ -870,7 +870,7 @@ static int cmd_note(Ctx& c, const Args& a) {
 
 // 符号检索：精确到 项目 / 文件:行
 static int cmd_sym(Ctx& c, const Args& a) {
-    if (a.pos.empty()) die("usage: projdb sym <name> [--kind K] [--limit N] [--json]");
+    if (a.pos.empty()) die("usage: prodb sym <name> [--kind K] [--limit N] [--json]");
     std::string pat = a.pos[0];
     int limit = a.has("limit") ? std::atoi(a.get("limit").c_str()) : 30;
     std::string kindw;
@@ -921,7 +921,7 @@ static int cmd_reindex(Ctx& c, const Args& a) {
 
 // 把喂模型的材料原样吐给外部 AI 编辑器（ZCode/Trae/CodeBuddy 等）
 static int cmd_material(Ctx& c, const Args& a) {
-    if (a.pos.empty()) die("usage: projdb material <ref> [--budget N]");
+    if (a.pos.empty()) die("usage: prodb material <ref> [--budget N]");
     int64_t id = resolve_ref(c.db, a.pos[0]);
     if (!id) die("project not found: " + a.pos[0]);
     size_t budget = a.has("budget") ? (size_t)std::atoi(a.get("budget").c_str()) : 7000;
@@ -932,51 +932,51 @@ static int cmd_material(Ctx& c, const Args& a) {
 
 static void print_help() {
     std::printf(
-"projdb — 项目索引库 (SQLite + C++)\n"
+"prodb — 项目索引库 (SQLite + C++)\n"
 "\n"
 "极简入口（推荐日常用）:\n"
-"  projdb p ls|find|add|get|set|rm        项目卡片库（data/projdb.db）\n"
-"  projdb r ls|find|add|scan|get|set|rm   资源库（data/resource.db）\n"
-"  projdb p refresh [--hours N] [--dry] [--json] [--snap P]   卷索引增量驱动的卡片刷新\n"
-"  例: projdb p add <项目路径> \"这个项目干什么\"   projdb r ls 截图\n"
+"  prodb p ls|find|add|get|set|rm        项目卡片库（data/prodb.db）\n"
+"  prodb r ls|find|add|scan|get|set|rm   资源库（data/resource.db）\n"
+"  prodb p refresh [--hours N] [--dry] [--json] [--snap P]   卷索引增量驱动的卡片刷新\n"
+"  例: prodb p add <项目路径> \"这个项目干什么\"   prodb r ls 截图\n"
 "\n"
 "完整命令:\n"
 "\n"
 "用法:\n"
-"  projdb init [--json]                       初始化/校验数据库\n"
-"  projdb add <path> [--name N] [--purpose P] [--kind K] [--status S]\n"
+"  prodb init [--json]                       初始化/校验数据库\n"
+"  prodb add <path> [--name N] [--purpose P] [--kind K] [--status S]\n"
 "                   [--tag a,b] [--alias x,y] [--keywords k1,k2]\n"
 "                   [--how-to-run CMD] [--key-logic TXT] [--gotchas TXT]\n"
 "                   [--no-scan] [--max-files N]\n"
-"  projdb get <id|name|path> [--json]         查一个项目（含标签/关键词/入口/关系）\n"
-"  projdb ls [--kind K] [--status S] [--tag T] [--lang L] [--limit N] [--json]\n"
-"  projdb find <query...> [--limit N] [--json] 中文全文检索（FTS + LIKE 兜底）\n"
-"  projdb set <ref> --purpose '...' [--status ..] [--add-keywords a,b] [--tag a,b]\n"
-"  projdb rm <ref> [--hard]                   软删（默认）/ 真删\n"
-"  projdb tag add|rm <ref> <t1,t2>\n"
-"  projdb kw add|rm|ls <ref> [terms]\n"
-"  projdb scan [root] [--apply] [--include p1;p2] [--json]   发现项目并写库\n"
-"  projdb ai summary <ref> [--write]          让模型写一句话定位\n"
-"  projdb ai keywords [<ref>|--all] [--limit N] [--write] [--dry]  AI 批量生成关键词\n"
-"  projdb ai fill [<ref>|--all] [--limit N] [--write]           AI 补 purpose/how_to_run/key_logic\n"
-"  projdb doctor [--json]                     一致性检查并自动修复 FTS\n"
-"  projdb reindex                             重建全部 FTS\n"
-"  projdb sql \"SELECT ...\" [--json]          逃生口：直接查\n"
-"  projdb vol build|info|query              卷级 MFT 索引（快照）\n"
-"  projdb mcp                                stdio JSON-RPC 服务（vol_dir_stats/vol_find_files/vol_recent_changes/proj_search/proj_get）\n"
+"  prodb get <id|name|path> [--json]         查一个项目（含标签/关键词/入口/关系）\n"
+"  prodb ls [--kind K] [--status S] [--tag T] [--lang L] [--limit N] [--json]\n"
+"  prodb find <query...> [--limit N] [--json] 中文全文检索（FTS + LIKE 兜底）\n"
+"  prodb set <ref> --purpose '...' [--status ..] [--add-keywords a,b] [--tag a,b]\n"
+"  prodb rm <ref> [--hard]                   软删（默认）/ 真删\n"
+"  prodb tag add|rm <ref> <t1,t2>\n"
+"  prodb kw add|rm|ls <ref> [terms]\n"
+"  prodb scan [root] [--apply] [--include p1;p2] [--json]   发现项目并写库\n"
+"  prodb ai summary <ref> [--write]          让模型写一句话定位\n"
+"  prodb ai keywords [<ref>|--all] [--limit N] [--write] [--dry]  AI 批量生成关键词\n"
+"  prodb ai fill [<ref>|--all] [--limit N] [--write]           AI 补 purpose/how_to_run/key_logic\n"
+"  prodb doctor [--json]                     一致性检查并自动修复 FTS\n"
+"  prodb reindex                             重建全部 FTS\n"
+"  prodb sql \"SELECT ...\" [--json]          逃生口：直接查\n"
+"  prodb vol build|info|query              卷级 MFT 索引（快照）\n"
+"  prodb mcp                                stdio JSON-RPC 服务（vol_dir_stats/vol_find_files/vol_recent_changes/proj_search/proj_get）\n"
 "\n"
 "环境:\n"
-"  PROJDB_DB    数据库路径（默认 ./data/projdb.db）\n"
-"  PROJDB_JSON  设为 1 时默认 JSON 输出\n"
-"  PROJDB_AI_*  模型配置（ENDPOINT/MODEL/PROXY/TIMEOUT）\n"
-"  PROJDB_API_KEY / OPENAI_API_KEY / DEEPSEEK_API_KEY\n"
+"  PRODB_DB    数据库路径（默认 ./data/prodb.db）\n"
+"  PRODB_JSON  设为 1 时默认 JSON 输出\n"
+"  PRODB_AI_*  模型配置（ENDPOINT/MODEL/PROXY/TIMEOUT）\n"
+"  PRODB_API_KEY / OPENAI_API_KEY / DEEPSEEK_API_KEY\n"
 );
 }
 
-} // namespace projdb
+} // namespace prodb
 
 // ───────────────────────── 参数解析 ─────────────────────────
-using namespace projdb;
+using namespace prodb;
 
 static const std::set<std::string> kFlagKeys = {
     "json","hard","write","all","apply","force","verbose","no-scan","dry","help","version","incremental"
@@ -1010,8 +1010,16 @@ static std::string guess_schema(const char* argv0) {
     std::string dir = ".";
     size_t p = exe.find_last_of("/\\");
     if (p != std::string::npos) dir = exe.substr(0, p);
-    for (auto& cand : {dir + "/../schema/schema.sql", dir + "/schema/schema.sql",
-                       std::string("schema/schema.sql")}) {
+    // PRODB_HOME（旧名 PROJDB_HOME）也在候选里，和报错文案保持一致
+    const char* home = std::getenv("PRODB_HOME");
+    if (!home) home = std::getenv("PROJDB_HOME");
+    std::vector<std::string> cands = {dir + "/../schema/schema.sql", dir + "/schema/schema.sql",
+                                      std::string("schema/schema.sql")};
+    if (home && *home) {
+        cands.insert(cands.begin(), std::string(home) + "/schema/schema.sql");
+        cands.insert(cands.begin(), std::string(home) + "/schema.sql");
+    }
+    for (auto& cand : cands) {
         if (is_file(cand)) return norm_path(cand);
     }
     return "";
@@ -1047,7 +1055,7 @@ int main(int argc, char** argv) {
     for (auto& s : uargs) uargv.push_back(s.data());
     if (!uargv.empty()) { argc = (int)uargv.size(); argv = uargv.data(); }
 #endif
-    // 极简入口：projdb p ... / projdb r ...（改写成原有命令后继续走老路径）
+    // 极简入口：prodb p ... / prodb r ...（改写成原有命令后继续走老路径）
     std::vector<std::string> rewrite_buf;
     std::vector<char*> rewrite_argv;
     // p refresh 由 main 直接分发（不归 short_rewrite 管）：p refresh ... -> refresh ...
@@ -1065,20 +1073,29 @@ int main(int argc, char** argv) {
         argv = rewrite_argv.data();
     }
 
-    // 第二套库：projdb res <...> 分流到 resource-hub C++ 实现
+    // 第二套库：prodb res <...> 分流到 resource-hub C++ 实现
     if (argc >= 2 && std::string(argv[1]) == "res") return cmd_hub(argc, argv);
-    // 卷级 MFT 索引：projdb vol <build|info|query>
+    // 卷级 MFT 索引：prodb vol <build|info|query>
     if (argc >= 2 && std::string(argv[1]) == "vol") return cmd_vol(argc - 1, argv + 1);
 
     Args a = parse_args(argc, argv);
     if (a.cmd.empty() || a.has("help") || a.cmd == "help") { print_help(); return a.cmd.empty() ? 1 : 0; }
 
     Ctx c;
-    c.json_out = a.has("json") || (std::getenv("PROJDB_JSON") && std::string(std::getenv("PROJDB_JSON")) == "1");
+    auto env_is_1 = [](const char* a1, const char* a2) {
+        for (const char* k : {a1, a2}) if (const char* v = std::getenv(k)) return std::string(v) == "1";
+        return false;
+    };
+    c.json_out = a.has("json") || env_is_1("PRODB_JSON", "PROJDB_JSON");
     c.verbose = a.has("verbose");
 
-    const char* envdb = std::getenv("PROJDB_DB");
-    c.db_path = a.has("db") ? a.get("db") : (envdb && *envdb ? envdb : "./data/projdb.db");
+    // 环境变量/库文件名都从 projdb 改名而来：旧名字仍然认，避免老脚本和老库失效
+    const char* envdb = std::getenv("PRODB_DB");
+    if (!envdb || !*envdb) envdb = std::getenv("PROJDB_DB");
+    c.db_path = a.has("db") ? a.get("db") : (envdb && *envdb ? envdb : "./data/prodb.db");
+    if (!a.has("db") && !(envdb && *envdb) &&
+        !is_file(c.db_path) && is_file("./data/projdb.db"))
+        c.db_path = "./data/projdb.db";                      // 沿用改名前的库，不动用户数据
     if (c.db_path == ":memory:") c.db_path = ":memory:";
     else make_dirs(c.db_path.substr(0, c.db_path.find_last_of('/')));
 
@@ -1088,7 +1105,7 @@ int main(int argc, char** argv) {
     // 确保 schema 就绪
     {
         std::string sc = guess_schema(argv[0]);
-        if (sc.empty()) die("schema.sql not found (set PROJDB_HOME or run from projdb dir)");
+        if (sc.empty()) die("schema.sql not found (set PRODB_HOME or run from prodb dir)");
         c.schema_path = sc;
         if (!c.db.apply_schema_file(sc)) die("apply schema failed");
     }

@@ -1,15 +1,15 @@
 # -*- coding: utf-8 -*-
 """
-common.py — resource-hub 公共行为层（对齐 projdb/common.hpp 的角色）
+common.py — resource-hub 公共行为层（对齐 prodb/common.hpp 的角色）
 
 集中四件事，供 res.py / backup.py 共用：
-  1. 配置加载：环境变量 > config.json（对齐 projdb 的 PROJDB_DB / PROJDB_JSON）
+  1. 配置加载：环境变量 > config.json（对齐 prodb 的 PRODB_DB / PRODB_JSON）
   2. 数据库路径：--db > RESOURCE_DB > config.db > 脚本相对默认路径
   3. JSON 输出：emit() 成功 {"ok":true,...}，die() 失败 {"ok":false,"error":...} 走 stderr
   4. 日志与格式化：log() 走 stderr，now_iso() / fmt_size()
 
-约定与 projdb 一致：
-  - 环境变量前缀 RESOURCE_（projdb 是 PROJDB_）
+约定与 prodb 一致：
+  - 环境变量前缀 RESOURCE_（prodb 是 PRODB_）
   - 所有路径默认相对脚本所在目录，不用绝对路径硬编码
   - stdout 只放数据，日志走 stderr
 """
@@ -39,7 +39,7 @@ def json_enabled() -> bool:
 
 
 def json_default() -> bool:
-    """对齐 projdb 的 PROJDB_JSON=1：环境变量可默认打开 JSON 输出。"""
+    """对齐 prodb 的 PRODB_JSON=1：环境变量可默认打开 JSON 输出。"""
     return os.environ.get("RESOURCE_JSON") == "1"
 
 
@@ -94,12 +94,12 @@ def ok(**fields) -> None:
 
 
 def die(msg: str, code: int = 1) -> None:
-    """失败输出：对齐 projdb 的 die()，JSON 格式写 stderr 后退出。"""
+    """失败输出：对齐 prodb 的 die()，JSON 格式写 stderr 后退出。"""
     print(json.dumps({"ok": False, "error": msg}, ensure_ascii=False), file=sys.stderr)
     sys.stdout.flush()
     raise SystemExit(code)
 
 
 def emit_error(msg: str) -> None:
-    """非致命错误：JSON 模式写 stderr（对齐 projdb），人类模式写 stderr。"""
+    """非致命错误：JSON 模式写 stderr（对齐 prodb），人类模式写 stderr。"""
     print(json.dumps({"ok": False, "error": msg}, ensure_ascii=False), file=sys.stderr)

@@ -1,4 +1,4 @@
-// projdb/json.cpp —— 仅依赖 C++20 标准库的极简 JSON 实现
+// prodb/json.cpp —— 仅依赖 C++20 标准库的极简 JSON 实现
 #include "json.hpp"
 
 #include <charconv>
@@ -6,7 +6,7 @@
 #include <cstdlib>
 #include <utility>
 
-namespace projdb {
+namespace prodb {
 namespace {
 
 inline bool is_digit(char c) { return c >= '0' && c <= '9'; }
@@ -561,4 +561,4 @@ std::optional<Json> Json::parse(std::string_view text, std::string* err) {
     return out;
 }
 
-} // namespace projdb
+} // namespace prodb

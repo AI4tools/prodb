@@ -1,6 +1,6 @@
 // short_cmd.cpp —— 极简入口：`p ...` / `r ...` 改写成两套库原有命令
 //
-//   p = 项目卡片库（PROJDB_DB，默认 data/projdb.db）
+//   p = 项目卡片库（PRODB_DB，默认 data/prodb.db）
 //   r = 资源库（RESOURCE_DB，默认 data/resource.db）
 //
 // 设计原则（给 AI 用，参数契约要稳）：
@@ -13,7 +13,7 @@
 #include <string>
 #include <vector>
 
-namespace projdb {
+namespace prodb {
 namespace {
 
 bool takes_value(const std::string& f) {
@@ -74,27 +74,27 @@ bool short_rewrite(int argc, char** argv, std::vector<std::string>& out) {
             return true;
         }
         if (sub == "add") {
-            if (a.pos.empty()) { std::printf("用法: projdb p add <路径> [一句话定位] [--json]\n"); return false; }
+            if (a.pos.empty()) { std::printf("用法: prodb p add <路径> [一句话定位] [--json]\n"); return false; }
             out.push_back("add"); out.push_back(a.pos[0]);
             if (a.pos.size() > 1) { out.push_back("--purpose"); out.push_back(join(a.pos, 1)); }
             put_flags(out, a.flags);
             return true;
         }
         if (sub == "get" || sub == "show" || sub == "rm") {
-            if (a.pos.empty()) { std::printf("用法: projdb p %s <id|名字|路径> [--json]\n", sub.c_str()); return false; }
+            if (a.pos.empty()) { std::printf("用法: prodb p %s <id|名字|路径> [--json]\n", sub.c_str()); return false; }
             out.push_back(sub == "show" ? "get" : sub);
             out.push_back(a.pos[0]);
             put_flags(out, a.flags);
             return true;
         }
         if (sub == "set") {
-            if (a.pos.empty()) { std::printf("用法: projdb p set <ref> [一句话定位] [--json]\n"); return false; }
+            if (a.pos.empty()) { std::printf("用法: prodb p set <ref> [一句话定位] [--json]\n"); return false; }
             out.push_back("set"); out.push_back(a.pos[0]);
             if (a.pos.size() > 1) { out.push_back("--purpose"); out.push_back(join(a.pos, 1)); }
             put_flags(out, a.flags);
             return true;
         }
-        std::printf("p 支持: ls|find|add|get|set|rm（其它用原命令，见 projdb help）\n");
+        std::printf("p 支持: ls|find|add|get|set|rm（其它用原命令，见 prodb help）\n");
         return false;
     }
 
@@ -105,7 +105,7 @@ bool short_rewrite(int argc, char** argv, std::vector<std::string>& out) {
         return true;
     }
     if (sub == "add") {                       // 登记资源根（之后用 r scan 入库）
-        if (a.pos.empty()) { std::printf("用法: projdb r add <目录> [--label 名字]\n"); return false; }
+        if (a.pos.empty()) { std::printf("用法: prodb r add <目录> [--label 名字]\n"); return false; }
         std::string label;
         for (size_t i = 0; i < a.flags.size(); ++i)
             if (a.flags[i] == "--label" && i + 1 < a.flags.size()) label = a.flags[i + 1];
@@ -131,7 +131,7 @@ bool short_rewrite(int argc, char** argv, std::vector<std::string>& out) {
         return true;
     }
     if (sub == "get" || sub == "set" || sub == "rm" || sub == "note") {
-        if (a.pos.empty()) { std::printf("用法: projdb r %s <id> [文本] [--json]\n", sub.c_str()); return false; }
+        if (a.pos.empty()) { std::printf("用法: prodb r %s <id> [文本] [--json]\n", sub.c_str()); return false; }
         out.push_back("res"); out.push_back(sub);
         out.push_back(a.pos[0]);
         if (a.pos.size() > 1 && (sub == "set" || sub == "note"))
@@ -145,4 +145,4 @@ bool short_rewrite(int argc, char** argv, std::vector<std::string>& out) {
     return false;
 }
 
-} // namespace projdb
+} // namespace prodb

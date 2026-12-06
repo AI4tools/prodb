@@ -1,4 +1,4 @@
-// projdb/json.hpp —— 极简 JSON（实现由 json.cpp 提供）
+// prodb/json.hpp —— 极简 JSON（实现由 json.cpp 提供）
 #pragma once
 #include <string>
 #include <string_view>
@@ -7,7 +7,7 @@
 #include <optional>
 #include <cstdint>
 
-namespace projdb {
+namespace prodb {
 
 class Json {
 public:
@@ -76,4 +76,4 @@ private:
     void dump_to(std::string& out, int indent, int depth) const;
 };
 
-} // namespace projdb
+} // namespace prodb

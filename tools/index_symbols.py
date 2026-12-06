@@ -15,7 +15,7 @@ import time
 
 sys.stdout.reconfigure(encoding='utf-8', errors='replace')
 _HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-DB = os.environ.get('PROJDB_DB', os.path.join(_HERE, 'data', 'projdb.db')).replace('\\', '/')
+DB = os.environ.get('PRODB_DB', os.path.join(_HERE, 'data', 'prodb.db')).replace('\\', '/')
 
 SKIP = {'.git', 'node_modules', 'Library', 'obj', 'bin', 'Build', 'Builds', 'Temp', 'Logs',
         '.venv', 'venv', '__pycache__', '.next', 'dist', 'target', '.idea', '.vs', '.cache',

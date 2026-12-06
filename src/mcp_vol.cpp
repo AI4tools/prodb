@@ -1,4 +1,4 @@
-// projdb/mcp_vol.cpp —— `projdb mcp`：stdio JSON-RPC 2.0 服务
+// prodb/mcp_vol.cpp —— `prodb mcp`：stdio JSON-RPC 2.0 服务
 // 暴露 5 个工具：vol_dir_stats / vol_find_files / vol_recent_changes / proj_search / proj_get
 // 协议：每行一条 JSON 消息，stdout 只放协议帧，日志一律走 stderr，每个响应后 flush。
 // 只读复用现有 vol_* / 项目库能力，不改动其它命令；快照名字解码按 volindex 格式就地实现。
@@ -21,8 +21,8 @@
 #include <vector>
 
 // 平台无关的 JSON 错误载荷（非 Windows 的桩也要用）
-projdb::Json err_payload(const std::string& msg) {
-    projdb::Json j = projdb::Json::object();
+prodb::Json err_payload(const std::string& msg) {
+    prodb::Json j = prodb::Json::object();
     j["ok"] = false;
     j["error"] = msg;
     return j;
@@ -39,7 +39,7 @@ projdb::Json err_payload(const std::string& msg) {
 #include <io.h>
 #endif
 
-namespace projdb {
+namespace prodb {
 namespace {
 
 // ───────────────────────── 协议输出 ─────────────────────────
@@ -96,9 +96,9 @@ Json tool_error(const std::string& msg) {
 
 // ───────────────────────── 快照路径选择 ─────────────────────────
 std::string resolve_snap_path() {
-    if (const char* e = std::getenv("PROJDB_SNAP")) if (*e) return e;
+    if (const char* e = std::getenv("PRODB_SNAP")) if (*e) return e;
     std::string vol = "F:";
-    if (const char* v = std::getenv("PROJDB_VOLUME")) if (*v) vol = v;
+    if (const char* v = std::getenv("PRODB_VOLUME")) if (*v) vol = v;
     char d = vol.empty() ? 'F' : (char)std::toupper((unsigned char)vol[0]);
     return std::string("data/volindex/") + d + ".snap";
 }
@@ -377,7 +377,7 @@ Json tool_vol_find_files(const Json& a) {
     std::string drive = "F:/";
     {
         std::string vol = "F:";
-        if (const char* v = std::getenv("PROJDB_VOLUME")) if (*v) vol = v;
+        if (const char* v = std::getenv("PRODB_VOLUME")) if (*v) vol = v;
         char d = vol.empty() ? 'F' : (char)std::toupper((unsigned char)vol[0]);
         drive = std::string(1, d) + ":/";
     }
@@ -692,7 +692,7 @@ int cmd_mcp(Ctx& c, const Args& a) {
             caps["tools"] = Json::object();
             result["capabilities"] = caps;
             Json info = Json::object();
-            info["name"] = "projdb";
+            info["name"] = "prodb";
             info["version"] = "1.0.0";
             result["serverInfo"] = info;
             write_result(id, result);
@@ -776,4 +776,4 @@ int cmd_mcp(Ctx& c, const Args& a) {
     return 0;
 }
 
-} // namespace projdb
+} // namespace prodb

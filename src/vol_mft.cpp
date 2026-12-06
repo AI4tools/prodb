@@ -27,7 +27,7 @@
 #include <winioctl.h>
 #endif
 
-namespace projdb {
+namespace prodb {
 namespace {
 
 #ifdef _WIN32
@@ -354,4 +354,4 @@ bool mft_scan_sizes(const std::string&, std::vector<MftSize>*, MftStats* st, uin
 
 #endif
 
-} // namespace projdb
+} // namespace prodb

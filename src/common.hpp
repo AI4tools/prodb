@@ -1,4 +1,4 @@
-// projdb/common.hpp —— 共用工具（实现由 common.cpp 提供，勿在别处重复实现）
+// prodb/common.hpp —— 共用工具（实现由 common.cpp 提供，勿在别处重复实现）
 #pragma once
 #include <string>
 #include <string_view>
@@ -7,7 +7,7 @@
 #include <cstdint>
 #include <cstdio>
 
-namespace projdb {
+namespace prodb {
 
 // ---------- 字符串 ----------
 std::string trim(std::string_view s);
@@ -47,4 +47,4 @@ std::string temp_file(const std::string& suffix = ".tmp");
 void log_info(const char* fmt, ...);
 void log_err(const char* fmt, ...);
 
-} // namespace projdb
+} // namespace prodb

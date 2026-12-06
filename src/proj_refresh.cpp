@@ -1,4 +1,4 @@
-// proj_refresh.cpp —— `projdb p refresh`：事件驱动的卡片机器字段刷新
+// proj_refresh.cpp —— `prodb p refresh`：事件驱动的卡片机器字段刷新
 //
 // 数据流：
 //   vol changed <snap> --hours N --json   →  卷内相对路径（不带盘符）
@@ -41,7 +41,7 @@
 #include <unistd.h>
 #endif
 
-namespace projdb {
+namespace prodb {
 namespace {
 
 namespace fs = std::filesystem;
@@ -75,7 +75,7 @@ std::string ascii_lower(std::string s) {
     return s;
 }
 
-// "<root>/projdb" -> "Project/projdb"：卷内相对路径，与 vol changed 同口径
+// "<root>/prodb" -> "Project/prodb"：卷内相对路径，与 vol changed 同口径
 std::string strip_volume(const std::string& p) {
     std::string s = p;
     for (char& ch : s)
@@ -239,7 +239,7 @@ std::string capture_changed_json(const std::string& snap, int64_t since, int64_t
 
 void print_usage() {
     std::printf(
-        "usage: projdb p refresh [--hours N] [--dry] [--json] [--snap <path>] [--loc] [--verbose]\n"
+        "usage: prodb p refresh [--hours N] [--dry] [--json] [--snap <path>] [--loc] [--verbose]\n"
         "  读卷索引增量（vol changed），只重扫受影响的项目，更新机器字段\n"
         "  （file_count/loc/lang/last_touch/top_dirs/build_files/entry_candidates）。\n"
         "  判断字段（purpose/key_logic/gotchas/how_to_run/keywords/tags/aliases/origin/verified）永不改动。\n"
@@ -336,7 +336,7 @@ int cmd_refresh(Ctx& c, const Args& a) {
             j["elapsed_ms"] = (int64_t)elapsed_ms();
             std::printf("%s\n", j.dump(-1).c_str());
         } else {
-            std::printf("[refresh] %s\n[refresh] 跳过（不做全量扫描）；先 `projdb vol sync %s <盘符>:` 生成增量\n",
+            std::printf("[refresh] %s\n[refresh] 跳过（不做全量扫描）；先 `prodb vol sync %s <盘符>:` 生成增量\n",
                         why.c_str(), snap.c_str());
         }
         return 0;
@@ -348,7 +348,7 @@ int cmd_refresh(Ctx& c, const Args& a) {
     if (dh.legacy_old)
         return degrade("delta-legacy", "delta 是旧版（PVDLT003/002），无法读增量事件");
     if (dh.legacy_v4)
-        return degrade("delta-v4", "旧 delta 无事件日志（PVDLT004）：跑 `projdb vol sync` 升级到 v5 后再试");
+        return degrade("delta-v4", "旧 delta 无事件日志（PVDLT004）：跑 `prodb vol sync` 升级到 v5 后再试");
 
     const int64_t now = (int64_t)std::time(nullptr);
     const int64_t since = now - (int64_t)hours * 3600;
@@ -683,4 +683,4 @@ int cmd_refresh(Ctx& c, const Args& a) {
     return 0;
 }
 
-} // namespace projdb
+} // namespace prodb

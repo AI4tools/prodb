@@ -1,6 +1,6 @@
 # 卷级文件索引 volindex —— MFT + USN 设计（替换现有遍历扫描）
 
-> 目标：把 projdb / hub 里"每次 scan 都递归走目录"的逻辑，换成一个**整卷文件树索引**：
+> 目标：把 prodb / hub 里"每次 scan 都递归走目录"的逻辑，换成一个**整卷文件树索引**：
 > 首次用 NTFS MFT 建快照，之后用 USN Journal 只追增量，任意子树查询走内存结构。
 > 本文所有数字都是本机实测（2026-12-02，F: 卷，NTFS，32GB 内存），探针代码在 `spike/`。
 
@@ -25,7 +25,7 @@
 
 | 现状 | 代价（实测） |
 |---|---|
-| `src/scanner.cpp` 每轮 `scan` 完整递归遍历目录 | `projdb scan <root> --dry` = **100.1 s**（还没写库） |
+| `src/scanner.cpp` 每轮 `scan` 完整递归遍历目录 | `prodb scan <root> --dry` = **100.1 s**（还没写库） |
 | 撞 `max_files` 截断（反编译目录 30 万文件封顶） | 大项目统计不准，且每次都要重走 |
 | 没有"自上次以来变了什么"的能力 | 只能全量重扫；`last_touch` 靠遍历时顺手取 |
 | hub（`test` 分支）也自己遍历一遍 | 同一份磁盘被扫两遍，成本线性叠加 |
@@ -57,8 +57,8 @@
 | 原始顺序读 `$MFT`（512 MB 采样，冷/热一致） | 512 MB / 13.5–13.8 s | **37–38 MB/s** → 全量估 **~205 s** |
 | `find` 全量遍历 <root> | 6,289,717 条目 / **218.6 s** | 含重复计数（见 §2.4） |
 | 目录遍历 `find`（FPSGame） | 85,453 文件 / 3.46 s | **24.7k files/s** |
-| `projdb scan <root> --dry` | 100.1 s（撞 300k 截断） | — |
-| `projdb scan <root>/game --dry` | 1.7 s | — |
+| `prodb scan <root> --dry` | 100.1 s（撞 300k 截断） | — |
+| `prodb scan <root>/game --dry` | 1.7 s | — |
 
 **结论**：
 1. 首次全量的瓶颈是**磁盘顺序读**（38 MB/s）不是解析，所以 raw $MFT 优于 ENUM（ENUM 是内核逐条拷贝，反而更慢）。
@@ -118,7 +118,7 @@
   query ────┼─▶ path→FRN 二分缓存 ──▶ dir_stat O(1) / 子树 BFS 明细                   │
             └───────────────┬───────────────────────┬───────────────────────────────┘
                             │                       │
-                   projdb scanner            hub 资源扫描 / MCP
+                   prodb scanner            hub 资源扫描 / MCP
 ```
 
 - **模块**：`src/volindex/{vol_api.hpp, vol_mft.cpp, vol_usn.cpp, vol_store.cpp, vol_query.cpp}`
@@ -186,13 +186,13 @@ magic "PVIDX1\0" | version | volumeSerial | journalID | baseUsn | recordCount | 
    但这是"一次性建库"的成本，不是查询成本。
 
 > 口径：`dir_stat.dirs` 比递归 CTE 少 1 —— CTE 把"被查询目录自身"也算进 dirs，`dir_stat` 只数后代；两侧 files 完全一致（85,453 / 3,076,909），差 1 是预期的，不是 bug。
-3. **不要塞进 `projdb.db`**：那个库 68 MB、装的是不可重建的判断字段（purpose/key_logic/gotchas），
+3. **不要塞进 `prodb.db`**：那个库 68 MB、装的是不可重建的判断字段（purpose/key_logic/gotchas），
    备份/脱敏/doctor 都按"小而稳定"设计；混进 641 MB 可重建数据会把这三条流程全拖慢。
    **落盘目标应是要淘汰的 `data/resource.db`**（`files` 表本来就记录文件位置），或者独立的 `volindex.db`。
 
 ### 5.4 要不要进 SQLite
 
-默认**不进**：查询全在内存里，SQLite 只存 projdb 自己的 L1/L2/L3。
+默认**不进**：查询全在内存里，SQLite 只存 prodb 自己的 L1/L2/L3。
 只有在需要"索引与业务表 JOIN"时才物化 `file(frn,parent,name,size,mtime,attr)` 到库，
 并明确它是**可丢弃的派生表**（重建代价 = 一次全量）。
 
@@ -323,7 +323,7 @@ if (mft_valid_len 变化 > 20% 且 记录数差 > 5%)                → 重建�
 
 ---
 
-## 8. 与 projdb 的接线（"替换现有逻辑"具体改哪）
+## 8. 与 prodb 的接线（"替换现有逻辑"具体改哪）
 
 | 位置 | 现在 | 换后 |
 |---|---|---|
@@ -331,7 +331,7 @@ if (mft_valid_len 变化 > 20% 且 记录数差 > 5%)                → 重建�
 | `src/scanner.cpp` `scan_project` | 递归 `fs::directory_iterator` 统计 | `dir_stat(frn)` 直接取 files/bytes/max_mtime；`lang` 按扩展名统计走区间 BFS |
 | `loc`（代码行数） | 逐文件读 | **不放进首次全量**：只对"代码扩展名 + size 变化"的文件按需读；其余用 `size/平均行宽` 估算并标注 `loc_estimated=1` |
 | `last_touch` | 遍历时取最大值 | `dir_stat.max_mtime`（增量维护，零成本） |
-| 新命令 | — | `projdb vol build\|sync\|stat\|query <path>`、`scan --source=mft\|walk` |
+| 新命令 | — | `prodb vol build\|sync\|stat\|query <path>`、`scan --source=mft\|walk` |
 | 配置 | — | `config.json: {volindex:{enabled,volumes:["F:"],usnQuotaMB:512,refreshSec:60}}` |
 | MCP | `find_projects`/`get_project`/`find_symbol` | 新增 `find_files{name?,ext?,minSize?,since?}`（卷内，ms 级） |
 | 缓存 | 卡片里的 file_count 每次重算 | 物化：`project_stat` 每次 `sync` 后刷新受影响的项目（按 path 前缀匹配） |
@@ -345,7 +345,7 @@ if (mft_valid_len 变化 > 20% 且 记录数差 > 5%)                → 重建�
 
 | 选择 | 选项 A（保守） | 选项 B（激进） | 代价差 |
 |---|---|---|---|
-| **权限/形态** | 内嵌：`projdb vol sync` 用时提权（或用户自己开管理员终端） | 常驻服务/计划任务，开机预热，多 consumer 共享 | B 多 ~200 行 + 常驻 643 MB 内存 |
+| **权限/形态** | 内嵌：`prodb vol sync` 用时提权（或用户自己开管理员终端） | 常驻服务/计划任务，开机预热，多 consumer 共享 | B 多 ~200 行 + 常驻 643 MB 内存 |
 | **替换范围** | 只替换"发现 + 统计"（文件数/大小/时间） | 连 `loc` 与符号扫描也改成"只读变化的文件" | B 收益小（loc 必须读内容），但能省 90% 重复读 |
 | **统计口径** | 唯一 FRN（硬链接合并，与 find 自然不同） | 目录条目（跟 `find` 完全对账，需解析多 `$FILE_NAME`） | B 多 ~150 行，换来"数字和资源管理器一致" |
 
@@ -358,8 +358,8 @@ if (mft_valid_len 变化 > 20% 且 记录数差 > 5%)                → 重建�
 
 | # | 判据 | 命令 | 通过标准 |
 |---|---|---|---|
-| A1 | 与遍历一致 | `find <root>/game/FPSGame -type f \| wc -l` vs `projdb vol query <root>/game/FPSGame --json` | 文件数**完全相等**（本机 85,453），查询 < 50 ms |
-| A2 | 二次启动不枚举 | 第二次 `projdb vol stat` | < 5 s，且 `enum_calls=0`（打点） |
+| A1 | 与遍历一致 | `find <root>/game/FPSGame -type f \| wc -l` vs `prodb vol query <root>/game/FPSGame --json` | 文件数**完全相等**（本机 85,453），查询 < 50 ms |
+| A2 | 二次启动不枚举 | 第二次 `prodb vol stat` | < 5 s，且 `enum_calls=0`（打点） |
 | A3 | 增量正确 | 造 50 个文件：create/rename/delete 各一轮，每次跑 `vol sync` | 每次 sync < 200 ms，结果与 `find` 一致 |
 | A4 | 资源 | `vol stat --json` | 6M 记录 ≤ 700 MB 内存；快照 ≤ 250 MB |
 | A5 | 不回归 | `bash tests/acceptance.sh` + 3 个样板 walk vs mft 输出 diff | 21 PASS；diff = 0 行 |
@@ -368,7 +368,7 @@ if (mft_valid_len 变化 > 20% 且 记录数差 > 5%)                → 重建�
 
 ---
 
-### 9.5 P1 已落地（实测，`src/vol_*.cpp` + `projdb vol`）
+### 9.5 P1 已落地（实测，`src/vol_*.cpp` + `prodb vol`）
 
 | 项 | 实测 |
 |---|---|
@@ -383,9 +383,9 @@ if (mft_valid_len 变化 > 20% 且 记录数差 > 5%)                → 重建�
 
 命令：
 ```bash
-projdb vol build F: --out data/volindex/F.snap --verbose   # 建快照（~4.5 min 冷缓存）
-projdb vol info  data/volindex/F.snap                      # 摘要 + RSS
-projdb vol query data/volindex/F.snap "<root>/game/FPSGame" [--json] [--rss] [--repeat N]
+prodb vol build F: --out data/volindex/F.snap --verbose   # 建快照（~4.5 min 冷缓存）
+prodb vol info  data/volindex/F.snap                      # 摘要 + RSS
+prodb vol query data/volindex/F.snap "<root>/game/FPSGame" [--json] [--rss] [--repeat N]
 ```
 
 **踩到的坑（已写进实现）**：`FSCTL_ENUM_USN_DATA` **不给卷根目录发记录**，
@@ -397,7 +397,7 @@ projdb vol query data/volindex/F.snap "<root>/game/FPSGame" [--json] [--rss] [--
 | 期 | 交付 | 判据 | 回滚 |
 |---|---|---|---|
 | **P0**（已完成） | `spike/probe_usn.cpp`、`probe_raw.cpp`、`mft_index.cpp` + 本文数字 | 见 §2 | 无副作用（只读探针） |
-| **P1** | `vol_mft` + 快照载入 + 查询 CLI（不动 projdb） | A1/A2/A4 | 删 `data/volindex/*` |
+| **P1** | `vol_mft` + 快照载入 + 查询 CLI（不动 prodb） | A1/A2/A4 | 删 `data/volindex/*` |
 | **P2** | `vol_usn` 增量 + wrap 重建 | A3/A7 | 关闭 `enabled` |
 | **P3** | scanner 接 `--source=mft`，灰度 3 个项目 | A5/A6 | `--source=walk` |
 | **P4** | hub 接入、常驻预热、监控面板（journal 覆盖率/重建次数/查询 p99） | A2 + 指标 | 停服务 |
@@ -410,7 +410,7 @@ P2 ≈ 400 行，P3 ≈ 200 行改动。
 ## 11. 明确不做
 
 - 不做文件内容哈希（那是备份/去重的事，`hub` 已有单独设计）
-- 不做全文索引（projdb 的 FTS 只索引卡片与符号名）
+- 不做全文索引（prodb 的 FTS 只索引卡片与符号名）
 - 不做跨卷统一排序（按卷独立，查询时显式指定卷）
 - 不追求"网络盘增量"（SMB 没有 USN；只能遍历 + 缓存）
 

@@ -33,7 +33,7 @@ HERE = cm.HERE
 CONFIG_PATH = cm.CONFIG_PATH
 TASK_NAME = "ResourceHubBackup"
 
-# 公共行为层：配置/路径/格式化统一由 common 提供（对齐 projdb）
+# 公共行为层：配置/路径/格式化统一由 common 提供（对齐 prodb）
 load_cfg = cm.load_cfg
 now_iso = cm.now_iso
 fmt_size = cm.fmt_size
@@ -453,9 +453,9 @@ def ensure_index_fresh(cfg: dict, max_age_hours: float = 24) -> str | None:
         return None
 
     import subprocess
-    exe = os.path.join(HERE, "build", "projdb.exe")
+    exe = os.path.join(HERE, "build", "prodb.exe")
     if not os.path.isfile(exe):
-        return "索引已过期，但找不到 build/projdb.exe，无法刷新"
+        return "索引已过期，但找不到 build/prodb.exe，无法刷新"
     r = subprocess.run([exe, "res", "scan"], cwd=HERE, capture_output=True, text=True,
                        encoding="utf-8", errors="replace")
     if r.returncode != 0:
@@ -908,7 +908,7 @@ def cmd_restore(cfg, args):
             print("       已自动回滚到恢复前的库")
         return 2
     print(f"[OK] 已恢复 {snap_name} → {db}  {why}")
-    print("     提示: 恢复后跑一次 `build/projdb.exe res scan` 让索引与磁盘重新对齐")
+    print("     提示: 恢复后跑一次 `build/prodb.exe res scan` 让索引与磁盘重新对齐")
 
     # 恢复前留底不要无限堆积，只留最近 3 份
     dbdir = os.path.dirname(db)

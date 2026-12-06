@@ -23,16 +23,16 @@ cl /nologo /utf-8 /TC /O2 /w /Ivendor /c vendor\miniz_tinfl.c  /Fobuild\mz_tinfl
 cl /nologo /utf-8 /TC /O2 /w /Ivendor /c vendor\miniz_zip.c    /Fobuild\mz_zip.obj
 if errorlevel 1 exit /b 1
 
-echo [3/4] projdb + hub ...
+echo [3/4] prodb + hub ...
 for %%f in (common json textproc scanner db ai cmd_ai hub_core hub_cmd main) do (
   cl /nologo /utf-8 /EHsc /std:c++20 /O2 /Isrc /Ivendor /c src\%%f.cpp /Fobuild\%%f.obj
   if errorlevel 1 exit /b 1
 )
-cl /nologo /EHsc /Febuild\projdb.exe ^
+cl /nologo /EHsc /Febuild\prodb.exe ^
    build\common.obj build\json.obj build\textproc.obj build\scanner.obj build\db.obj ^
    build\ai.obj build\cmd_ai.obj build\hub_core.obj build\hub_cmd.obj build\main.obj ^
    build\sqlite3.obj build\mz_miniz.obj build\mz_tdef.obj build\mz_tinfl.obj build\mz_zip.obj ^
    shell32.lib
 if errorlevel 1 exit /b 1
 
-echo [4/4] done -^> build\projdb.exe
+echo [4/4] done -^> build\prodb.exe

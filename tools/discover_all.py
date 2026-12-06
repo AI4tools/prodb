@@ -7,7 +7,7 @@
 用法：
   python tools/discover_all.py --dry                 # 只看找到什么
   python tools/discover_all.py --dry --root . --root ../other-root
-  PROJDB_ROOTS="D:/work,E:/assets" python tools/discover_all.py --dry    # 或用环境变量给根
+  PRODB_ROOTS="D:/work,E:/assets" python tools/discover_all.py --dry    # 或用环境变量给根
 """
 import json
 import sqlite3
@@ -16,10 +16,10 @@ import sys
 
 sys.stdout.reconfigure(encoding='utf-8', errors='replace')
 
-# 扫描根：命令行 --root 优先，其次 PROJDB_ROOTS（逗号分隔），最后退回当前目录
-ROOTS = [r.strip() for r in os.environ.get("PROJDB_ROOTS", ".").split(",") if r.strip()]
+# 扫描根：命令行 --root 优先，其次 PRODB_ROOTS（逗号分隔），最后退回当前目录
+ROOTS = [r.strip() for r in os.environ.get("PRODB_ROOTS", ".").split(",") if r.strip()]
 _HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-DB = os.environ.get("PROJDB_DB", os.path.join(_HERE, "data", "projdb.db")).replace("\\", "/")
+DB = os.environ.get("PRODB_DB", os.path.join(_HERE, "data", "prodb.db")).replace("\\", "/")
 MAX_DEPTH = 5
 SKIP = {'.git', 'node_modules', 'Library', 'obj', 'bin', 'Build', 'Builds', 'Temp', 'Logs',
         '.venv', 'venv', '__pycache__', '.next', 'dist', 'target', '.idea', '.vs', 'packages',

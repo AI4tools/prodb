@@ -1,4 +1,4 @@
--- projdb schema v1
+-- prodb schema v1
 -- 项目索引库：让 AI 一条 SQL 问出「哪个项目在哪、干什么、怎么用、什么逻辑」
 -- 约定：所有时间 ISO8601 本地时间 'YYYY-MM-DDTHH:MM:SS'
 -- 约定：path 一律正斜杠、无尾斜杠、盘符大写（norm_path 负责）

@@ -24,9 +24,9 @@
 #endif
 
 namespace fs = std::filesystem;
-using namespace projdb;
+using namespace prodb;
 
-namespace projdb {
+namespace prodb {
 
 // ---------------- 输出 / 格式化（hub_cmd 提供实现，这里声明已在 hpp） ----------------
 
@@ -477,4 +477,4 @@ int hub_detect_dups(Db& db) {
     return ndup;
 }
 
-} // namespace projdb
+} // namespace prodb

@@ -1,7 +1,7 @@
 # 任务 C：实现 src/scanner.cpp（文件系统扫描器）
 
 ## 背景
-项目 `projdb` 位于 `<PROJECT_ROOT>/projdb`，把 `<PROJECT_ROOT>/` 下的几十个项目建成索引库。你实现扫描器：给定项目根目录，产出统计与元信息文件名。接口头文件已写死。
+项目 `prodb` 位于 `<PROJECT_ROOT>/prodb`，把 `<PROJECT_ROOT>/` 下的几十个项目建成索引库。你实现扫描器：给定项目根目录，产出统计与元信息文件名。接口头文件已写死。
 
 ## 文件所有权（违反即作废）
 - 只准新建/覆盖：`src/scanner.cpp`
@@ -61,7 +61,7 @@
 
 ## 验收（你必须自己跑，贴输出）
 ```bash
-cd <PROJECT_ROOT>/projdb
+cd <PROJECT_ROOT>/prodb
 g++ -std=c++20 -O2 -Wall -Isrc -c src/scanner.cpp -o build/scanner.o
 ```
 写 `build/t_scanner.cpp`：对 `<PROJECT_ROOT>/maaproject`、`<PROJECT_ROOT>/game/FPSGame`、`<PROJECT_ROOT>/ComfyUI` 三个目录各跑一次，打印 `path | kind | files | loc | size_mb | lang | has_git | remote | truncated | last_touch`。

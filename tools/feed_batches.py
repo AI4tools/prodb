@@ -23,9 +23,9 @@ import time
 sys.stdout.reconfigure(encoding='utf-8', errors='replace')
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-PROJDB = os.path.join(ROOT, 'build', 'projdb.exe').replace('\\', '/')
-DB = os.environ.get('PROJDB_DB', os.path.join(ROOT, 'data', 'projdb.db')).replace('\\', '/')
-ENV = dict(os.environ, PROJDB_DB=DB)
+PRODB = os.path.join(ROOT, 'build', 'prodb.exe').replace('\\', '/')
+DB = os.environ.get('PRODB_DB', os.path.join(ROOT, 'data', 'prodb.db')).replace('\\', '/')
+ENV = dict(os.environ, PRODB_DB=DB)
 LIST = os.environ.get("FEED_LIST") or os.path.join(ROOT, "docs", "projects_list.json")
 OUTDIR = os.path.join(ROOT, 'docs', 'batches')
 os.makedirs(OUTDIR, exist_ok=True)
@@ -173,7 +173,7 @@ def main():
                 pid, nmod, nkw = upsert(pd)
                 print(f"  ✓ {pd.get('name','?'):22} id={pid} kw={nkw} mod={nmod}", flush=True)
             ok += 1
-            subprocess.run([PROJDB, 'reindex'], capture_output=True, env=ENV)
+            subprocess.run([PRODB, 'reindex'], capture_output=True, env=ENV)
         except Exception as e:
             print(f'  ERR {str(e)[:120]}')
             fail += 1

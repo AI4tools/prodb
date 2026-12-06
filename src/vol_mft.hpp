@@ -4,7 +4,7 @@
 #include <string>
 #include <vector>
 
-namespace projdb {
+namespace prodb {
 
 struct MftRec {
     uint64_t frn = 0;
@@ -41,4 +41,4 @@ bool mft_scan(const std::string& volume, std::vector<MftRec>* out, MftStats* st,
 bool mft_scan_sizes(const std::string& volume, std::vector<MftSize>* out, MftStats* st,
                     uint64_t limit_bytes = 0, bool verbose = true);
 
-} // namespace projdb
+} // namespace prodb

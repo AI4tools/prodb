@@ -18,9 +18,9 @@ import time
 sys.stdout.reconfigure(encoding='utf-8', errors='replace')
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-PROJDB = os.path.join(ROOT, 'build', 'projdb.exe').replace('\\', '/')
-DB = os.environ.get('PROJDB_DB', os.path.join(ROOT, 'data', 'projdb.db')).replace('\\', '/')
-ENV = dict(os.environ, PROJDB_DB=DB)
+PRODB = os.path.join(ROOT, 'build', 'prodb.exe').replace('\\', '/')
+DB = os.environ.get('PRODB_DB', os.path.join(ROOT, 'data', 'prodb.db')).replace('\\', '/')
+ENV = dict(os.environ, PRODB_DB=DB)
 OUTDIR = os.path.join(ROOT, 'docs', 'modules')
 os.makedirs(OUTDIR, exist_ok=True)
 
@@ -129,7 +129,7 @@ def ingest(name):
         kept += 1
     con.commit()
     con.close()
-    subprocess.run([PROJDB, 'reindex'], capture_output=True, env=ENV)
+    subprocess.run([PRODB, 'reindex'], capture_output=True, env=ENV)
     return kept, len(d.get('modules', []))
 
 

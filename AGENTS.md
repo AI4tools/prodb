@@ -1,16 +1,16 @@
-# projdb — AI 使用手册（给人看的在 README，这份只写给模型）
+# prodb — AI 使用手册（给人看的在 README，这份只写给模型）
 
 三个库，一套动词。**先查库再 grep**，要机器可读一律 `--json`。
 
 ```
-P = build/projdb.exe          # Linux/macOS: build/projdb
+P = build/prodb.exe          # Linux/macOS: build/prodb
 ```
 
 ## 1 库与环境
 
 | 库 | 变量 | 默认 | 可重建 |
 |---|---|---|---|
-| 项目卡片 | `PROJDB_DB` | `./data/projdb.db` | 否，判断字段，勿删 |
+| 项目卡片 | `PRODB_DB` | `./data/prodb.db` | 否，判断字段，勿删 |
 | 资源（文件位置） | `RESOURCE_DB` | `./data/resource.db` | 是 |
 | 卷索引快照 | 路径直传 | `data/volindex/<X>.snap` | 是 |
 
@@ -71,7 +71,7 @@ P mcp                                                         stdio JSON-RPC 服
 // P p refresh [--hours N] [--dry] [--json]
 //   skipped 最多 20 条，总数看 skipped_count；只改机器字段，不碰 purpose/keywords/origin/verified
 {"ok":true,"dry":true,"elapsed_ms":272,
- "scanned":[{"id":28,"name":"projdb","path":"<项目绝对路径>",
+ "scanned":[{"id":28,"name":"prodb","path":"<项目绝对路径>",
              "files_before":1,"files_after":171,"loc_before":1,"loc_after":636209}],
  "skipped":[{"path":"_xfer/farm_watch2.log","reason":"no-card"}],
  "skipped_count":73,"skipped_by_reason":{"no-card":73}}

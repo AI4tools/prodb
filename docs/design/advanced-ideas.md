@@ -1,4 +1,4 @@
-# projdb 演进方向：8 个更先进的设计（评估稿）
+# prodb 演进方向：8 个更先进的设计（评估稿）
 
 > 读者：项目负责人。目的：在已跑通的 P1（MFT 快照 + dir_stat + mmap）之上，挑下一轮做什么。
 > 命令里的 `<root>` 是本机项目根的占位符（换成你的盘符路径即可复跑）。
@@ -89,7 +89,7 @@
 
 | 路径 | 区间长度 | dir_stat.dirs | 判定 |
 |---|---|---|---|
-| projdb | 213 | 212 | ✓ |
+| prodb | 213 | 212 | ✓ |
 | FPSGame | 5,710 | 5,709 | ✓ |
 | F:/Project | 232,236 | 232,235 | ✓ |
 | F:/app/Tool | 6,530 | 6,529 | ✓ |
@@ -156,14 +156,14 @@ vol query 叠加计数；vol ls 叠加记录（新增/删除/改名都能看到�
 
 | 场景 | 结果 |
 |---|---|
-| 建完快照立刻查 `Project/projdb` | 434（`find` 435） |
+| 建完快照立刻查 `Project/prodb` | 434（`find` 435） |
 | 立刻 sync | 46 事件 / 4 KB USN 窗口 / delta 8 条 |
 | 造 2 文件 + 1 子目录后 sync | `ls build` 28 → **31 entries**；`sync` 11,650 事件（含整段积压） |
 | 删除后再 sync | `ls build` 31 → **28 entries**，计数同步回退 |
 | 重放整段 journal（28 MB / 216k 事件） | 1.05 s |
 
 **踩坑（重要）**：`base_usn` 必须取**枚举结束后**的 NextUsn。取开始时刻会把"枚举期间的改动"重复回放，
-实测把 `Project/projdb` 算成 1,163（真实 435）。
+实测把 `Project/prodb` 算成 1,163（真实 435）。
 
 **仍缺（P1-1c）**：delta 的 op 在 `vol ls` 里按 frn 覆盖，但**改名后的旧名字依赖 frn 匹配**；
 如果同一个 frn 先删后建（FRN 复用），需要按 usn 排序保证"最后一条生效"——目前用 map 覆盖 + 按 frn 排序已近似，
@@ -171,7 +171,7 @@ vol query 叠加计数；vol ls 叠加记录（新增/删除/改名都能看到�
 
 ## 4. 事件驱动卡片刷新（省 token 的关键）
 
-**现在**：`projdb ai keywords --all` 是"全量重刷"，61 个项目全跑一遍，贵且慢。
+**现在**：`prodb ai keywords --all` 是"全量重刷"，61 个项目全跑一遍，贵且慢。
 
 **改成**：
 ```
@@ -296,7 +296,7 @@ hash(dir) = BLAKE3( concat( sort( name + "\0" + hash(child) ) ) )
 | **P1-2** | 第 1 项：子树区间化 | 明细扫描顺序化 + 增量重算简单（配合 P1-1） | 格式 v2 + ~300 行 | 一次性列 1 万文件 < 5 ms；点数与 v1 一致 |
 | **P2** | 第 2 项：块压缩 —— 已完成（名池 front-coding + 每 8 名检查点，360 MB → **246 MB**，query 0.178 ms、ls 13 ms） | 省的是磁盘和冷载入 | ~250 行 | 快照 < 200 MB；查询延迟不退化 > 20% |
 | **P2** | 第 4 项：事件驱动刷新 —— 已完成 | 省 token（依赖 P1-1） | ~150 行 | 改 1 个项目只刷 1 张卡 |
-| **P3** | 第 5 / 8 项：MCP —— 已完成（`projdb mcp`，5 工具：vol_dir_stats / vol_find_files / vol_recent_changes / proj_search / proj_get，tools/list 带真 JSON Schema）；Merkle、多卷未做 | 独立收益，随时可插 | 各自 100–250 行 | Merkle 首次 3 min 内；MCP 4 个工具可用 |
+| **P3** | 第 5 / 8 项：MCP —— 已完成（`prodb mcp`，5 工具：vol_dir_stats / vol_find_files / vol_recent_changes / proj_search / proj_get，tools/list 带真 JSON Schema）；Merkle、多卷未做 | 独立收益，随时可插 | 各自 100–250 行 | Merkle 首次 3 min 内；MCP 4 个工具可用 |
 
 > 关于 Merkle（§5）的价值重估：现在 USN 事件日志已经能回答"这个项目真改了没"（`vol changed` 四类事件齐全，连纯内容修改都报 `mod`），
 > 而内容级去重 hub 已有 `phash`。Merkle 的增量收益只剩"与 USN 无关的跨卷校验"，优先级可以从 P3 降到"有备份/去重需求时再做"。
@@ -358,7 +358,7 @@ struct DeltaEntry {
 ## 附录 C：验收命令模板
 
 ```bash
-P=./build/projdb.exe
+P=./build/prodb.exe
 # 结构一致性
 $P vol query data/volindex/F.snap <root>/game/FPSGame --json   # files=85453
 find <root>/game/FPSGame -type f | wc -l                        # 85453（硬链接场景会差）

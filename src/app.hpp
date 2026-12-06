@@ -1,4 +1,4 @@
-// projdb/app.hpp —— CLI 上下文与命令间共享的工具
+// prodb/app.hpp —— CLI 上下文与命令间共享的工具
 #pragma once
 #include "db.hpp"
 #include "ai.hpp"
@@ -8,7 +8,7 @@
 #include <map>
 #include <set>
 
-namespace projdb {
+namespace prodb {
 
 struct Args {
     std::string cmd;
@@ -52,4 +52,4 @@ bool short_rewrite(int argc, char** argv, std::vector<std::string>& out);
 void out_json(const Json& j);
 void die(const std::string& msg, int code = 1);
 
-} // namespace projdb
+} // namespace prodb

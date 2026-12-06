@@ -1,4 +1,4 @@
-// vol_cmd.cpp —— `projdb vol <build|info|query>` 子命令
+// vol_cmd.cpp —— `prodb vol <build|info|query>` 子命令
 #include "volindex.hpp"
 
 #include <cstdio>
@@ -10,7 +10,7 @@
 #include <filesystem>
 #include <string>
 
-namespace projdb {
+namespace prodb {
 
 // `vol ls --files` 的入口。volindex.hpp 不允许改（本轮只允许动 3 个 .cpp），
 // 所以在这里就地声明；实现见 vol_store.cpp（非 Windows 平台是"不支持"的桩）。
@@ -26,15 +26,15 @@ int vol_query_bytes(const std::string& snap_path, const std::string& path,
 static void usage() {
     std::printf(
         "usage:\n"
-        "  projdb vol build <X:> [--out <snap>]      枚举整卷 MFT，写快照（约 30s~5min）\n"
-        "  projdb vol info <snap> [X:]               快照摘要 + RSS（给卷则报告 USN 落后量）\n"
-        "  projdb vol verify <snap> [--sample 0.1] [--max 200]  影子抽检：随机目录用实际遍历核对\n"
-        "  projdb vol sync <snap> [X:] [--dry]     读 USN 增量，写 <snap>.delta（查询自动叠加）\n"
-        "  projdb vol ls <snap> <path> [-n N] [--size]  列直接子项（快照 + delta 合并；--size 用快照里的 size）\n"
-        "  projdb vol ls <snap> <path> --files [--limit N] [--json] [--repeat N] [--size]\n"
+        "  prodb vol build <X:> [--out <snap>]      枚举整卷 MFT，写快照（约 30s~5min）\n"
+        "  prodb vol info <snap> [X:]               快照摘要 + RSS（给卷则报告 USN 落后量）\n"
+        "  prodb vol verify <snap> [--sample 0.1] [--max 200]  影子抽检：随机目录用实际遍历核对\n"
+        "  prodb vol sync <snap> [X:] [--dry]     读 USN 增量，写 <snap>.delta（查询自动叠加）\n"
+        "  prodb vol ls <snap> <path> [-n N] [--size]  列直接子项（快照 + delta 合并；--size 用快照里的 size）\n"
+        "  prodb vol ls <snap> <path> --files [--limit N] [--json] [--repeat N] [--size]\n"
         "                                          递归列出子树下**全部文件**：frn<TAB>相对路径（--size 换成 size<TAB>path）\n"
-        "  projdb vol query <snap> <path> [--json] [--rss] [--repeat N] [--prefetch]\n"
-        "  projdb vol changed <snap> [--hours N|--since-min N|--since U] [--kinds new,mod,del,rename] [--json] [--limit N]\n"
+        "  prodb vol query <snap> <path> [--json] [--rss] [--repeat N] [--prefetch]\n"
+        "  prodb vol changed <snap> [--hours N|--since-min N|--since U] [--kinds new,mod,del,rename] [--json] [--limit N]\n"
         "                                          时间旅行：列出窗口内变化过的路径（v5 事件日志可报纯内容修改）\n");
 }
 
@@ -238,4 +238,4 @@ int cmd_vol(int argc, char** argv) {
     return 2;
 }
 
-} // namespace projdb
+} // namespace prodb

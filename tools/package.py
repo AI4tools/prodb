@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """打发布小包：可执行文件 + schema + 文档，平台无关（只用标准库）。
 
-  python tools/package.py --exe build/projdb.exe --platform win64
-  python tools/package.py --exe build/projdb     --platform linux-x86_64 --out dist
+  python tools/package.py --exe build/prodb.exe --platform win64
+  python tools/package.py --exe build/prodb     --platform linux-x86_64 --out dist
 
-产物：dist/projdb-<VERSION>-<platform>.zip，并打印 sha256。
+产物：dist/prodb-<VERSION>-<platform>.zip，并打印 sha256。
 包里绝不含数据库：exe 首次运行自己 `init` 出空库。
 """
 from __future__ import annotations
@@ -19,11 +19,11 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 VERSION = (ROOT / "VERSION").read_text(encoding="utf-8").strip() or "0.0.0"
 
-USAGE = """projdb {ver} ({plat}, 单文件可执行，无需额外依赖)
+USAGE = """prodb {ver} ({plat}, 单文件可执行，无需额外依赖)
 
 解压后在当前目录执行：
 
-  {exe} init                              建空库 ./data/projdb.db（schema + FTS 就绪）
+  {exe} init                              建空库 ./data/prodb.db（schema + FTS 就绪）
   {exe} scan <你的项目目录> --apply         扫目录建卡片（Unity 认 Assets+ProjectSettings）
   {exe} add  <某个项目> --purpose "一句话"   单个入库
   {exe} find 寻路                          中文检索（2 字词可用）
@@ -31,17 +31,17 @@ USAGE = """projdb {ver} ({plat}, 单文件可执行，无需额外依赖)
   {exe} sym  ConfigManager                 符号 -> 文件:行
   {exe} doctor                            一致性检查（自动修 FTS）
 
-库位置用 PROJDB_DB 环境变量改，默认 ./data/projdb.db。
+库位置用 PRODB_DB 环境变量改，默认 ./data/prodb.db。
 空库是正常起点：0 个项目，schema 齐全，随时可扫。
 
 许可 MIT，见 LICENSE；SQLite 3.54.1 公有领域，见 THIRD-PARTY-NOTICES.md。
 """
 
 PLATFORMS = {
-    "win64": "projdb.exe",
-    "linux-x86_64": "projdb",
-    "macos-arm64": "projdb",
-    "macos-x86_64": "projdb",
+    "win64": "prodb.exe",
+    "linux-x86_64": "prodb",
+    "macos-arm64": "prodb",
+    "macos-x86_64": "prodb",
 }
 
 
@@ -58,7 +58,7 @@ def main() -> int:
         print(f"[ERR] 找不到可执行文件：{exe}", file=sys.stderr)
         return 2
 
-    name = f"projdb-{a.version}-{a.platform}"
+    name = f"prodb-{a.version}-{a.platform}"
     top = name
     out_dir = Path(a.out)
     out_dir.mkdir(parents=True, exist_ok=True)

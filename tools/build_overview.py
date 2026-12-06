@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""从 projdb 生成「项目全景」（项目 + 子系统两层）。
+"""从 prodb 生成「项目全景」（项目 + 子系统两层）。
 
 产物：
   docs/项目全景.html        可搜、按类分组、项目可展开子系统
@@ -15,7 +15,7 @@ import sys
 sys.stdout.reconfigure(encoding='utf-8', errors='replace')
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-DB = os.environ.get('PROJDB_DB', os.path.join(ROOT, 'data', 'projdb.db')).replace('\\', '/')
+DB = os.environ.get('PRODB_DB', os.path.join(ROOT, 'data', 'prodb.db')).replace('\\', '/')
 DOCS = os.path.join(ROOT, 'docs')
 os.makedirs(DOCS, exist_ok=True)
 
@@ -55,7 +55,7 @@ def build_md(projs):
     nm = sum(len(p['modules']) for p in projs)
     L = [f'# 项目全景清单\n',
          f'共 **{len(projs)}** 个项目 · **{nm}** 个成体系模块 · **{tl:,}** 行 · **{tf:,}** 个文件  ',
-         '来源：`projdb` → `<repo>/data/projdb.db`\n']
+         '来源：`prodb` → `<repo>/data/prodb.db`\n']
     for k in ORDER:
         g = [p for p in projs if p['kind'] == k]
         if not g:
@@ -160,7 +160,7 @@ function render(term,openAll){
     hd.onclick=()=>el.classList.toggle('open');
     hd.ondblclick=()=>{const r=el.dataset.ref;
       if(window.hermes&&window.hermes.send){el.classList.add('open');
-        window.hermes.send('用 projdb 给我看 '+r+' 的完整卡片和所有子系统（怎么用、核心逻辑、坑）');}};
+        window.hermes.send('用 prodb 给我看 '+r+' 的完整卡片和所有子系统（怎么用、核心逻辑、坑）');}};
   });
 }
 q.oninput=()=>render(q.value, q.value.trim().length>0);

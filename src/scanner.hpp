@@ -1,11 +1,11 @@
-// projdb/scanner.hpp —— 文件系统扫描（实现由 scanner.cpp 提供）
+// prodb/scanner.hpp —— 文件系统扫描（实现由 scanner.cpp 提供）
 #pragma once
 #include <string>
 #include <vector>
 #include <map>
 #include <cstdint>
 
-namespace projdb {
+namespace prodb {
 
 struct ScanOpts {
     std::vector<std::string> exclude_dirs = {
@@ -57,4 +57,4 @@ void read_git(const std::string& root, ScanResult& r);
 bool is_code_ext(const std::string& ext);
 bool is_doc_ext(const std::string& ext);
 
-} // namespace projdb
+} // namespace prodb

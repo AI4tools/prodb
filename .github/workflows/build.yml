@@ -18,9 +18,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: ubuntu-latest,  platform: linux-x86_64, exe: build/projdb }
-          - { os: macos-latest,   platform: macos-arm64,  exe: build/projdb }
-          - { os: windows-latest, platform: win64,        exe: build/projdb.exe }
+          - { os: ubuntu-latest,  platform: linux-x86_64, exe: build/prodb }
+          - { os: macos-latest,   platform: macos-arm64,  exe: build/prodb }
+          - { os: windows-latest, platform: win64,        exe: build/prodb.exe }
     steps:
       - uses: actions/checkout@v4
 
@@ -67,7 +67,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: projdb-${{ matrix.platform }}
+          name: prodb-${{ matrix.platform }}
           path: dist/*.zip
           if-no-files-found: error
 

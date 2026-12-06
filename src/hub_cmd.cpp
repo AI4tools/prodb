@@ -24,9 +24,9 @@
 #endif
 
 namespace fs = std::filesystem;
-using namespace projdb;
+using namespace prodb;
 
-namespace projdb {
+namespace prodb {
 
 // file_time_point -> ISO 秒（避免再经路径读 mtime）
 static std::string ftime_iso(const fs::file_time_type& ft){
@@ -189,7 +189,7 @@ int hub_root(HubCtx& c, const HubArgs& a){
         if(!okdir){ std::printf("目录不存在: %s\n",abs.c_str()); return 0; }
         c.db.run_params("INSERT INTO roots(label,path,added) VALUES(?,?,?) ON CONFLICT(label) DO UPDATE SET path=excluded.path",
             {hq(label),hq(abs),hub_now_iso()});
-        std::printf("已加入根目录 %s: %s\n下一步: projdb r scan\n",label.c_str(),abs.c_str());
+        std::printf("已加入根目录 %s: %s\n下一步: prodb r scan\n",label.c_str(),abs.c_str());
         return 0;
     }
     if(action=="rm"){
@@ -208,7 +208,7 @@ int hub_root(HubCtx& c, const HubArgs& a){
 // ==================== scan ====================
 int hub_scan(HubCtx& c, const HubArgs& a){
     auto roots=c.db.query("SELECT * FROM roots");
-    if(!roots.size()){ std::printf("没有配置根目录，先运行 projdb res init\n"); return 0; }
+    if(!roots.size()){ std::printf("没有配置根目录，先运行 prodb res init\n"); return 0; }
     bool full=a.has("full"), verbose=c.verbose||a.has("verbose");
     int64_t total_added=0,total_changed=0,total_missing=0;
     auto t0=std::chrono::steady_clock::now();
@@ -386,7 +386,7 @@ int hub_find(HubCtx& c, const HubArgs& a){
 // ==================== get ====================
 // r rm <id...>：软删除（present=0），文件本身不动
 int hub_rm(HubCtx& c, const HubArgs& a){
-    if(a.pos.empty()){ hub_err("用法: projdb r rm <id...>"); return 1; }
+    if(a.pos.empty()){ hub_err("用法: prodb r rm <id...>"); return 1; }
     int n=0, missing=0;
     for(const auto& raw: a.pos){
         std::string id=raw;
@@ -783,7 +783,7 @@ static HubArgs parse_hub(int argc, char** argv, int start){
 int cmd_hub(int argc, char** argv){
     HubArgs a=parse_hub(argc,argv,2);   // argv[0]=exe, argv[1]="res"
     if(a.cmd.empty()||a.cmd=="help"||a.has("help")){
-        std::printf("resource-hub（文件资源库）— 用法：projdb res <命令> [选项]\n"
+        std::printf("resource-hub（文件资源库）— 用法：prodb res <命令> [选项]\n"
             "  init | root <ls|add|rm> | scan [-v] [--full] | stat | ls [--kind --domain --ext --source --min-size --origin --verified --since --tag --nodup -n]\n"
             "  find <词> [-n] | get <ref> [--entries] | show <id> | dup [-n] [--all] | pairs | bundles [--min-entries]\n"
             "  items [--domain --min-size -n] | tag <ls|add|rm> [标签] [--ids --query] | note <id> <文本>\n"
@@ -839,4 +839,4 @@ int cmd_hub(int argc, char** argv){
     hub_err("unknown res command: "+a.cmd); return 1;
 }
 
-} // namespace projdb
+} // namespace prodb

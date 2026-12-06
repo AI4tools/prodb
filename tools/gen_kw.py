@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""用外部 AI 编辑器的免费额度，批量给 projdb 项目生成 purpose / kind / keywords。
+"""用外部 AI 编辑器的免费额度，批量给 prodb 项目生成 purpose / kind / keywords。
 
 后端（--backend）：
   codebuddy  CodeBuddy CLI 无头模式（默认 hy4flash，免费额度）
@@ -22,9 +22,9 @@ import time
 sys.stdout.reconfigure(encoding='utf-8', errors='replace')
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-PROJDB = os.path.join(ROOT, 'build', 'projdb.exe').replace('\\', '/')
-DB = os.environ.get('PROJDB_DB', os.path.join(ROOT, 'data', 'projdb.db')).replace('\\', '/')
-ENV = dict(os.environ, PROJDB_DB=DB)
+PRODB = os.path.join(ROOT, 'build', 'prodb.exe').replace('\\', '/')
+DB = os.environ.get('PRODB_DB', os.path.join(ROOT, 'data', 'prodb.db')).replace('\\', '/')
+ENV = dict(os.environ, PRODB_DB=DB)
 NODE = os.environ.get('NODE_BIN', 'node')
 CB_ENTRY = os.environ.get('CODEBUDDY_ENTRY', 'codebuddy')   # 需要时用 env 指定 CLI 入口
 MODEL = os.environ.get('GEN_MODEL', 'hy4flash')
@@ -45,7 +45,7 @@ def run(args, **kw):
 
 
 def material(ref):
-    r = run([PROJDB, 'material', ref])
+    r = run([PRODB, 'material', ref])
     return r.stdout.decode('utf-8', 'replace')
 
 
@@ -120,7 +120,7 @@ def write_back(ref, d, model, kw_only=False):
     cur = current_row(ref)
     protect_purpose = bool(cur and cur[0] == 'human' and (cur[1] or '').strip())
 
-    args = [PROJDB, 'set', ref, '--origin', 'ai']
+    args = [PRODB, 'set', ref, '--origin', 'ai']
     if not kw_only:
         if d.get('purpose') and not protect_purpose:
             args += ['--purpose', str(d['purpose'])[:200]]

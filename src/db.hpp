@@ -1,4 +1,4 @@
-// projdb/db.hpp —— SQLite RAII 封装 + 业务级 FTS 维护（实现由 db.cpp 提供）
+// prodb/db.hpp —— SQLite RAII 封装 + 业务级 FTS 维护（实现由 db.cpp 提供）
 #pragma once
 #include <string>
 #include <vector>
@@ -6,7 +6,7 @@
 #include <cstdint>
 #include "sqlite3.h"   // 编译时 -Ivendor
 
-namespace projdb {
+namespace prodb {
 
 struct Cell {
     enum K { Null, Text, Int, Real, Blob } kind = Null;
@@ -101,4 +101,4 @@ private:
     bool bind_all(sqlite3_stmt* st, const std::vector<std::string>& vals, std::string* err);
 };
 
-} // namespace projdb
+} // namespace prodb

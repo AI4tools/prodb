@@ -26,7 +26,7 @@
 #include <io.h>
 #endif
 
-namespace projdb {
+namespace prodb {
 namespace {
 
 #ifdef _WIN32
@@ -995,4 +995,4 @@ int vol_build(const std::string&, const std::string&, bool, bool) {
 
 #endif
 
-} // namespace projdb
+} // namespace prodb

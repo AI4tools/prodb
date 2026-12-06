@@ -4,7 +4,7 @@
 #include <cstdint>
 #include <string>
 
-namespace projdb {
+namespace prodb {
 
 // 快照文件头，128 字节，全小端；实现在 vol_store.cpp 里同样定义一份静态断言
 struct VolHeader {
@@ -72,4 +72,4 @@ int vol_lag(const std::string& snap_path, const std::string& volume);
 // 该平台是否支持（只有 Windows/NTFS 支持）
 bool vol_supported();
 
-} // namespace projdb
+} // namespace prodb

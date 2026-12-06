@@ -1,4 +1,4 @@
-// projdb/db.cpp
+// prodb/db.cpp
 #include "db.hpp"
 #include "common.hpp"
 #include "textproc.hpp"
@@ -7,7 +7,7 @@
 #include <algorithm>
 #include <set>
 
-namespace projdb {
+namespace prodb {
 
 // ----------------------------- Cell -----------------------------
 std::string Cell::text() const {
@@ -356,4 +356,4 @@ int64_t Db::upsert_project_by_path(const std::vector<std::pair<std::string, std:
     return id;
 }
 
-} // namespace projdb
+} // namespace prodb
