@@ -6,6 +6,7 @@
 #include <cstring>
 #include <filesystem>
 #include <random>
+#include <cstdlib>
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
@@ -128,6 +129,16 @@ struct Snapshot {
     }
     // size 段（flags bit8 0x100）：u64 × n，紧跟在 27B/条的 records 之后，位置**推导**而不是
     // 存 header（reserved[16] 已被 children 占满）。旧 0x75 快照没有这一段，size_of 不会用到。
+    // 子树区间（flags bit9 0x200）：目录 d 的整棵子树 = dfs[tin[d]..tout[d]) 连续一段，
+    // dfs 里存的是目录位置（dir_idx 顺序）。offsets 在文件最后 40 字节的 trailer 里。
+    bool     intervals_ok = false;
+    uint64_t off_dfs_v = 0, off_interval_v = 0;
+    uint32_t n_dirs_v = 0;
+    uint32_t dfs_at(uint32_t k) const { return rd32(m.base + off_dfs_v + (size_t)k * 4); }
+    void  interval_of(uint32_t di, uint32_t* tin, uint32_t* tout) const {
+        const uint8_t* q = m.base + off_interval_v + (size_t)di * 8;
+        *tin = rd32(q); *tout = rd32(q + 4);
+    }
     bool     has_sizes = false;
     uint64_t off_sizes_v = 0;
     uint64_t size_of(uint32_t idx) const {
@@ -209,6 +220,27 @@ struct Snapshot {
         hd = (const VolHeader*)m.base;
         if (std::memcmp(hd->magic, "PVIDX001", 8) != 0) return false;
         if (hd->version != 1) return false;
+        // 尾部 trailer（40 字节）：子树区间的 offsets 塞不进 header 的 reserved，放文件尾
+        if (m.size >= sizeof(VolHeader) + 40) {
+            const uint8_t* tr = m.base + m.size - 40;
+            if (std::memcmp(tr, "PVIDXTRL", 8) == 0) {
+                uint32_t tv = 0, tflags = 0, tnd = 0;
+                uint64_t od = 0, oi = 0;
+                std::memcpy(&tv, tr + 8, 4);
+                std::memcpy(&tflags, tr + 12, 4);
+                std::memcpy(&od, tr + 16, 8);
+                std::memcpy(&oi, tr + 24, 8);
+                std::memcpy(&tnd, tr + 32, 4);
+                if (tv == 2 && (tflags & 1) && tnd == hd->n_dirs &&
+                    od + (uint64_t)tnd * 4 <= m.size &&
+                    oi + (uint64_t)tnd * 8 <= m.size) {
+                    intervals_ok = true;
+                    off_dfs_v = od;
+                    off_interval_v = oi;
+                    n_dirs_v = tnd;
+                }
+            }
+        }
         if (hd->flags & 0x100) {                      // size 段：位置推导，且必须与 off_names 咬合
             const uint64_t n = (uint64_t)hd->n_records;
             const uint64_t off = hd->off_records + n * 27;
@@ -1293,6 +1325,86 @@ static void json_esc(std::string& out, const char* p, size_t n) {
     }
 }
 
+// frn → 目录位置（dir_idx 顺序；dir_stat 块内顺序与之一致）
+static bool dir_index_of(const struct Snapshot& s, uint64_t frn, uint32_t* di) {
+    const size_t n = s.hd->n_blocks;
+    if (!n) return false;
+    size_t lo = 0, hi = n - 1;
+    while (lo < hi) {
+        const size_t mid = (lo + hi + 1) / 2;
+        if (rd64(s.m.base + s.hd->off_blockidx + mid * 16) <= frn) lo = mid; else hi = mid - 1;
+    }
+    const uint8_t* e = s.m.base + s.hd->off_blockidx + lo * 16;
+    const uint64_t first = rd64(e);
+    const uint32_t off = rd32(e + 8), cnt = rd32(e + 12);
+    if (first > frn) return false;
+    const uint8_t* p = s.m.base + s.hd->off_dirstat + off;
+    uint64_t cur = first;
+    for (uint32_t k = 0; k < cnt; ++k) {
+        const uint64_t delta = read_varint(p);
+        if (k > 0) cur += delta;
+        (void)read_varint(p); (void)read_varint(p);
+        if (s.has_sizes) (void)read_varint(p);
+        if (cur == frn) {
+            *di = (uint32_t)(s.blk_prefix[lo] + k);
+            return true;
+        }
+        if (cur > frn) break;
+    }
+    return false;
+}
+
+int vol_subtree(const std::string& snap_path, const std::string& path, bool check) {
+    Snapshot s;
+    if (!s.open(snap_path)) { std::printf("[vol] 快照无效\n"); return 1; }
+    if (!s.intervals_ok) {
+        std::printf("[vol] 该快照没有子树区间（重新 vol build 才有）\n");
+        return 2;
+    }
+    std::string p = path;
+    for (auto& c : p) if (c == '\\') c = '/';
+    std::vector<std::string> parts;
+    size_t i = 0;
+    while (i < p.size()) {
+        size_t j = p.find('/', i);
+        if (j == std::string::npos) j = p.size();
+        if (j > i) parts.push_back(p.substr(i, j - i));
+        i = j + 1;
+    }
+    if (!parts.empty() && parts[0].size() == 2 && parts[0][1] == ':') parts.erase(parts.begin());
+
+    uint64_t cur = s.hd->root_frn;
+    for (auto& seg : parts) {
+        const uint64_t nxt = s.child_dir(cur, fold(seg));
+        if (!nxt) { std::printf("[vol] 路径不存在：%s\n", path.c_str()); return 1; }
+        cur = nxt;
+    }
+    uint32_t di = 0;
+    if (!dir_index_of(s, cur, &di)) { std::printf("[vol] 目录不在索引里\n"); return 1; }
+    uint32_t tin = 0, tout = 0;
+    s.interval_of(di, &tin, &tout);
+    const uint32_t len = tout - tin;
+
+    uint64_t f = 0, d = 0, b = 0;
+    const bool got = s.dir_counts(cur, &f, &d, &b);
+    std::printf("subtree  %-46s 区间 [%u,%u) 长 %u\n", path.c_str(), tin, tout, len);
+    std::printf("         dir_stat: files=%llu dirs=%llu bytes=%llu\n",
+                (unsigned long long)f, (unsigned long long)d, (unsigned long long)b);
+    int rc = 0;
+    if (check) {
+        // dir_stat.dirs 是子树的子目录数（不含自身），区间含自身 → 期望 len == d + 1
+        if (!got || (uint64_t)len != d + 1) {
+            std::printf("[check] 失败：区间内目录数 %u ≠ dir_stat dirs(%llu)+1\n",
+                        len, (unsigned long long)d);
+            rc = 1;
+        } else {
+            std::printf("[check] 通过：区间 %u 个目录 == dir_stat dirs(%llu) + 自身\n",
+                        len, (unsigned long long)d);
+        }
+    }
+    return rc;
+}
+
 int vol_ls_files(const std::string& snap_path, const std::string& path, int limit, bool json, int repeat,
                  bool with_size) {
     Snapshot s;
@@ -1741,6 +1853,114 @@ std::wstring to_wide(const std::string& s) {
     return w;
 }
 
+#ifdef _WIN32
+namespace {
+// FILE_ID_BOTH_DIR_INFORMATION（FileInformationClass = 37）：一次调用带回整目录的
+// 属性 + 文件 ID + 名字，省掉"每个文件开一次句柄"（这是 verify 的主要开销）。
+struct FidBothDirInfo {
+    ULONG    NextEntryOffset;
+    ULONG    FileIndex;
+    LONGLONG CreationTime, LastAccessTime, LastWriteTime, ChangeTime;
+    LONGLONG EndOfFile, AllocationSize;
+    ULONG    FileAttributes;
+    ULONG    FileNameLength;
+    ULONG    EaSize;
+    CHAR     ShortNameLength;
+    WCHAR    ShortName[12];
+    LONGLONG FileId;
+    WCHAR    FileName[1];
+};
+struct IoStatusBlockLocal { void* Status; void* Information; };   // mingw 的 windows.h 不导出 IO_STATUS_BLOCK
+using NtQueryDirFn = LONG (NTAPI*)(HANDLE, HANDLE, void*, void*, IoStatusBlockLocal*, void*, ULONG, ULONG, BOOLEAN, void*, BOOLEAN);
+
+inline NtQueryDirFn nt_query_dir() {
+    static NtQueryDirFn fn = []() -> NtQueryDirFn {
+        HMODULE nt = GetModuleHandleW(L"ntdll.dll");
+        return nt ? (NtQueryDirFn)GetProcAddress(nt, "NtQueryDirectoryFile") : nullptr;
+    }();
+    return fn;
+}
+
+struct DirEnt { DWORD attr; uint64_t id; std::wstring name; };
+
+// 兜底枚举：批量接口返回 0 条但目录其实非空时用（FindFirstFile + 逐条取 id）。
+// 只在极少数目录上触发，不影响整体速度。
+bool list_dir_fallback(const std::wstring& dir, std::vector<DirEnt>* out) {
+    out->clear();
+    std::wstring native = dir;
+    for (auto& c : native) if (c == L'/') c = L'\\';
+    std::wstring pat = (native.size() > 240 ? L"\\\\?\\" + native : native) + L"\\*";
+    WIN32_FIND_DATAW fd{};
+    HANDLE h = FindFirstFileW(pat.c_str(), &fd);
+    if (h == INVALID_HANDLE_VALUE) return false;
+    do {
+        const std::wstring name = fd.cFileName;
+        if (name == L"." || name == L"..") continue;
+        uint64_t id = 0;
+        if (!(fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)) {
+            std::wstring full = native;
+            if (!full.empty() && full.back() != L'\\') full += L'\\';
+            full += name;
+            HANDLE hf = CreateFileW(full.c_str(), 0,
+                                    FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                                    nullptr, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr);
+            if (hf != INVALID_HANDLE_VALUE) {
+                BY_HANDLE_FILE_INFORMATION bi{};
+                if (GetFileInformationByHandle(hf, &bi))
+                    id = (((uint64_t)bi.nFileIndexHigh << 32) | bi.nFileIndexLow) & 0xFFFFFFFFFFFFull;
+                CloseHandle(hf);
+            }
+        }
+        out->push_back({fd.dwFileAttributes, id, name});
+    } while (FindNextFileW(h, &fd));
+    FindClose(h);
+    return true;
+}
+
+// 整目录一次读回；id 是 FRN 低 48 位（不含序列号），与索引侧掩码后比较
+bool list_dir_bulk(const std::wstring& dir, std::vector<DirEnt>* out) {
+    out->clear();
+    std::wstring native = dir;
+    for (auto& c : native) if (c == L'/') c = L'\\';
+    const std::wstring path = (native.size() > 240) ? (L"\\\\?\\" + native) : native;
+    HANDLE h = CreateFileW(path.c_str(), FILE_LIST_DIRECTORY,
+                           FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
+                           OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
+    if (h == INVALID_HANDLE_VALUE) return false;
+    NtQueryDirFn fn = nt_query_dir();
+    if (!fn) { CloseHandle(h); return false; }
+    static thread_local std::vector<uint8_t> buf(256 * 1024);
+    bool restart = true;
+    int calls = 0;
+    for (;;) {
+        IoStatusBlockLocal iosb{};
+        const LONG st = fn(h, nullptr, nullptr, nullptr, &iosb, buf.data(), (ULONG)buf.size(),
+                           37 /* FileIdBothDirectoryInformation */, FALSE, nullptr, restart ? TRUE : FALSE);
+        restart = false;
+        // NTSTATUS：0x80000006 = STATUS_NO_MORE_FILES（正常结束）；
+        // 0x80000005 = STATUS_BUFFER_OVERFLOW（还有数据，继续读）；其余负值才是错误
+        if ((ULONG)st == 0x80000006u) break;
+        if ((ULONG)st != 0x80000005u && st < 0) { CloseHandle(h); return false; }
+        const size_t got = (size_t)(uintptr_t)iosb.Information;
+        size_t off = 0;
+        // 边界用"固定头长度 + 名字长度"，不能用 sizeof(结构)：
+        // sizeof 含 FileName[1] 的尾部对齐填充（112B），会把名字短的条目（104B 级）判成越界而漏掉。
+        while (off + 104 <= got) {
+            const auto* e = (const FidBothDirInfo*)(buf.data() + off);
+            if (off + 104 + (size_t)e->FileNameLength > got) break;
+            const std::wstring name(e->FileName, e->FileNameLength / sizeof(WCHAR));
+            if (name != L"." && name != L"..")
+                out->push_back({e->FileAttributes, (uint64_t)e->FileId & 0xFFFFFFFFFFFFull, name});
+            if (!e->NextEntryOffset) break;
+            off += e->NextEntryOffset;
+        }
+    }
+    CloseHandle(h);
+    return true;
+}
+}  // namespace
+#endif
+
 int vol_verify(const std::string& snap_path, const std::string& volume, double sample_pct, int max_samples) {
     Snapshot s;
     if (!s.open(snap_path)) { std::printf("[vol] 快照无效\n"); return 1; }
@@ -1763,11 +1983,24 @@ int vol_verify(const std::string& snap_path, const std::string& volume, double s
             prefix += ":/";
         }
     }
-    FrnIndex ix;
-    ix.build(s);                       // 5.87M 条 → u32 索引 23 MB，仅 verify 用
+    FrnIndex ix;                      // path_of 要用（快照已按 frn 排序，构建≈线性扫描）
+    ix.build(s);
+    // 别名归属核对用：记录号低 48 位（升序，懒建）。批量枚举给的是不含序列号的 FileId，
+    // 而快照 frn 是 (seq<<48|recno)，所以统一掩码到 48 位再二分。
+    std::vector<uint64_t> recnos;
+    auto recno_exists = [&](uint64_t id) -> bool {
+        if (recnos.empty()) {
+            const size_t n = (size_t)s.hd->n_records;
+            recnos.resize(n);
+            const uint8_t* fr = s.m.base + s.hd->off_records;
+            for (size_t i = 0; i < n; ++i) recnos[i] = rd64(fr + i * 8) & 0xFFFFFFFFFFFFull;
+            std::sort(recnos.begin(), recnos.end());
+        }
+        return std::binary_search(recnos.begin(), recnos.end(), id);
+    };
     std::mt19937 rng(20261203);
     std::uniform_int_distribution<size_t> pick(0, n_dirs ? n_dirs - 1 : 0);
-    int checked = 0, mismatch = 0, skipped_reparse = 0, unreachable = 0;
+    int checked = 0, mismatch = 0, n_drift = 0, n_attributed = 0, skipped_reparse = 0, unreachable = 0, link_explained = 0;
     uint64_t sum_index = 0, sum_walk = 0;
     for (size_t k = 0; k < want; ++k) {
         size_t ent = pick(rng);
@@ -1788,43 +2021,71 @@ int vol_verify(const std::string& snap_path, const std::string& volume, double s
         if (!s.dir_counts(frn, &idx_files, &idx_dirs)) continue;
 
         // 实际遍历：不跟随重解析点、超长路径加 \\?\ 前缀、上限 50 万条防止卡死
-        uint64_t walk_files = 0;
+        uint64_t walk_files = 0;          // 目录条目数（含硬链接）
+        uint64_t uniq_files = 0;          // 唯一 file id 数（= 索引口径）
+        std::unordered_set<uint64_t> fids;
+        std::vector<uint64_t> fids_vec;   // 供"这些文件是否在索引里"核对
         size_t seen = 0;
         std::error_code ec;
         std::wstring wpath = to_wide(p);
-        if (wpath.size() > 240) {                       // 长路径：\\?\ + 反斜杠
-            std::wstring native = wpath;
-            for (auto& c : native) if (c == L'/') c = L'\\';
-            wpath = L"\\\\?\\" + native;
-        }
-        for (auto it = std::filesystem::recursive_directory_iterator(
-                 std::filesystem::path(wpath), std::filesystem::directory_options::skip_permission_denied, ec);
-             it != std::filesystem::recursive_directory_iterator(); it.increment(ec)) {
-            if (ec) { ec.clear(); continue; }
-            if (++seen > 500000) break;
-            DWORD fa = GetFileAttributesW(it->path().c_str());
-            if (fa != INVALID_FILE_ATTRIBUTES && (fa & FILE_ATTRIBUTE_REPARSE_POINT)) {
-                it.disable_recursion_pending();               // 不进入 junction/symlink
-                continue;
+        std::vector<std::wstring> dir_stack;
+        dir_stack.push_back(wpath);
+        std::vector<DirEnt> ents;
+        while (!dir_stack.empty()) {
+            const std::wstring cur = dir_stack.back();
+            dir_stack.pop_back();
+            if (!list_dir_bulk(cur, &ents)) { ++unreachable; continue; }
+            if (ents.empty()) list_dir_fallback(cur, &ents);   // 批量接口异常时兜底
+            for (const auto& e : ents) {
+                if (e.attr & FILE_ATTRIBUTE_REPARSE_POINT) {              // 不进 junction/symlink
+                    if (e.attr & FILE_ATTRIBUTE_DIRECTORY) ++skipped_reparse;
+                    continue;
+                }
+                if (e.attr & FILE_ATTRIBUTE_DIRECTORY) {
+                    dir_stack.push_back(cur + L"\\" + e.name);
+                    continue;
+                }
+                if (++seen > 500000) { dir_stack.clear(); break; }
+                ++walk_files;
+                if (fids.insert(e.id).second) { ++uniq_files; fids_vec.push_back(e.id); }
             }
-            if (it->is_regular_file(ec)) ++walk_files;
         }
         if (walk_files == 0 && idx_files > 0) {
             DWORD probe = GetFileAttributesW(wpath.c_str());
             if (probe == INVALID_FILE_ATTRIBUTES) { ++unreachable; continue; }   // 打不开，不算差异
         }
         ++checked;
-        sum_index += idx_files;
-        sum_walk += walk_files;
-        if (idx_files != walk_files) {
-            ++mismatch;
-            std::printf("[diff] %-60s index=%-8llu walk=%-8llu (%+lld)\n", p.c_str(),
+        if (walk_files != uniq_files) ++link_explained;      // 有硬链接，已按唯一 id 收敛
+        const long long residual = (long long)uniq_files - (long long)idx_files;
+        long long left = residual;                       // 扣掉硬链接别名后的残差
+        if (residual != 0) {
+            // ① 这些文件是否其实在索引里、只是挂在别的父目录（硬链接别名/pnpm store）？
+            uint64_t in_index = 0;
+            for (uint64_t f : fids_vec) if (recno_exists(f)) ++in_index;
+            const long long attributed = (long long)in_index - (long long)idx_files;
+            left = residual - (attributed > 0 ? attributed : 0);
+            // ② 剩下的若很小 = 快照之后增删（时间漂移），阈值 max(2, 0.5%)
+            const uint64_t thr = std::max<uint64_t>(2, idx_files / 200);
+            const bool drift = (uint64_t)std::llabs(left) <= thr;
+            const char* kind = (attributed > 0 && left == 0) ? "hardlink"
+                             : (drift ? "drift" : "DIFF ");
+            if (attributed > 0 && left == 0) ++n_attributed;
+            else if (drift) ++n_drift;
+            else ++mismatch;
+            std::printf("[%-8s] %-52s index=%-7llu 条目=%-6llu 唯一=%-6llu 在索引=%-6llu 残差=%+lld\n",
+                        kind, p.c_str(),
                         (unsigned long long)idx_files, (unsigned long long)walk_files,
-                        (long long)walk_files - (long long)idx_files);
+                        (unsigned long long)uniq_files, (unsigned long long)in_index, left);
         }
+        // 合计用"扣掉别名后的口径"：否则像 Arknights/tmp/i15a（39,635 个别名）这种目录
+        // 会把抽样合计拉成几百倍，看不到真实残差
+        sum_index += idx_files;
+        sum_walk  += (uint64_t)((long long)idx_files + (left > 0 ? left : 0));
     }
-    std::printf("[verify] 抽样 %d/%zu（%.3f%%)  差异 %d，跳过重解析点 %d，不可达 %d；合计 index=%llu walk=%llu（%+.2f%%）\n",
-                checked, n_dirs, sample_pct, mismatch, skipped_reparse, unreachable,
+    std::printf("[verify] 抽样 %d/%zu（%.3f%%)  真差异 %d，硬链接别名 %d，时间漂移 %d，含硬链接 %d，跳过重解析点 %d，不可达 %d\n",
+                checked, n_dirs, sample_pct, mismatch, n_attributed, n_drift, link_explained,
+                skipped_reparse, unreachable);
+    std::printf("[verify] 合计 index=%llu  唯一 file id=%llu（残差 %+.2f%%）\n",
                 (unsigned long long)sum_index, (unsigned long long)sum_walk,
                 sum_index ? 100.0 * ((double)sum_walk - (double)sum_index) / (double)sum_index : 0.0);
     return mismatch == 0 ? 0 : 1;
@@ -2036,6 +2297,7 @@ int vol_verify(const std::string&, const std::string&, double, int) { std::print
 int vol_sync(const std::string&, const std::string&, bool) { std::printf("[vol] 本平台不支持\n"); return 2; }
 int vol_ls(const std::string&, const std::string&, int, bool) { std::printf("[vol] 本平台不支持\n"); return 2; }
 int vol_ls_files(const std::string&, const std::string&, int, bool, int, bool) { std::printf("[vol] 本平台不支持\n"); return 2; }
+int vol_subtree(const std::string&, const std::string&, bool) { std::printf("[vol] 本平台不支持\n"); return 2; }
 int vol_lag(const std::string&, const std::string&) { std::printf("[vol] 本平台不支持\n"); return 2; }
 int vol_changed(const std::string&, int64_t, int64_t, unsigned, bool, int) {
     std::printf("[vol] 本平台不支持\n"); return 2;

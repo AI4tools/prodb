@@ -792,6 +792,97 @@ int vol_build(const std::string& volume, const std::string& out_path, bool verbo
             std::fwrite(&ccnt[di],  4, 1, f);
         }
     }
+    // ── 子树区间（P1-2，flags bit9 0x200）────────────────────────────
+    // 给每个目录分配 DFS 前/后序号：某目录的整棵子树 == dfs[tin..tout) 连续一段，
+    // 递归列举/统计退化成顺序扫描（内存连续，零跳转）。
+    uint64_t off_dfs = 0, off_interval = 0;
+    std::vector<uint32_t> dfs_order;
+    std::vector<uint32_t> tin, tout;
+    if (have_children) {
+        tin.assign(n_dirs, 0);
+        tout.assign(n_dirs, 0);
+        dfs_order.reserve(n_dirs);
+        std::vector<char> done(n_dirs, 0);
+        // 迭代 DFS：栈里放 (目录位置, 子项游标)
+        struct Frame { uint32_t di; uint32_t cur; };
+        std::vector<Frame> fs;
+        fs.reserve(64);
+
+        auto push_dir = [&](uint32_t di) {
+            tin[di] = (uint32_t)dfs_order.size();
+            dfs_order.push_back(di);
+            fs.push_back({di, 0});
+        };
+
+        // 先从未被当作子目录出现过的目录起（根 + 孤儿），再兜底扫剩下的（环/断裂）
+        std::vector<char> is_child(n_dirs, 0);
+        for (uint32_t k = 0; k < n_dirs; ++k) {
+            const uint32_t di = dir_pos[recs[dir_by_frn[k]].frn];
+            for (uint32_t j = 0; j < ccnt[di]; ++j) {
+                const Raw& c = recs[child_order[cfirst[di] + j]];
+                if (!(c.attr & 0x10)) continue;
+                auto it = dir_pos.find(c.frn);
+                if (it != dir_pos.end() && it->second != di) is_child[it->second] = 1;
+            }
+        }
+        auto dfs_from = [&](uint32_t root_di) {
+            if (done[root_di]) return;
+            push_dir(root_di);
+            while (!fs.empty()) {
+                Frame& fr = fs.back();
+                const uint32_t di = fr.di;
+                if (fr.cur < ccnt[di]) {
+                    const Raw& c = recs[child_order[cfirst[di] + fr.cur++]];
+                    if (!(c.attr & 0x10)) continue;
+                    auto it = dir_pos.find(c.frn);
+                    if (it == dir_pos.end() || done[it->second] || it->second == di) continue;
+                    push_dir(it->second);
+                    continue;
+                }
+                tout[di] = (uint32_t)dfs_order.size();
+                done[di] = 1;
+                fs.pop_back();
+            }
+        };
+        for (uint32_t k = 0; k < n_dirs; ++k) if (!is_child[k]) dfs_from(k);
+        for (uint32_t k = 0; k < n_dirs; ++k) dfs_from(k);   // 兜底（环或父缺失）
+
+        off_dfs      = (uint64_t)ftell(f);
+        std::fwrite(dfs_order.data(), 4, dfs_order.size(), f);
+        off_interval = (uint64_t)ftell(f);
+        // 必须按 **dir_stat 的目录顺序**（dir_by_frn，frn 升序）写，读侧用 blk_prefix+k 定位；
+        // 而 tin/tout 是按 dir_pos（dir_idx 顺序）存的，两者是一个置换。
+        for (uint32_t k = 0; k < n_dirs; ++k) {
+            const uint32_t di = dir_pos[recs[dir_by_frn[k]].frn];
+            std::fwrite(&tin[di], 4, 1, f);
+            std::fwrite(&tout[di], 4, 1, f);
+        }
+        hd.flags |= 0x200;
+    }
+    // 尾部 trailer：offsets 无法塞进 header（reserved 已满），放在文件最后 40 字节
+    {
+        struct Trailer {
+            char     magic[8];      // "PVIDXTRL"
+            uint32_t version;       // 2
+            uint32_t flags;         // bit0 = 有子树区间
+            uint64_t off_dfs;
+            uint64_t off_interval;
+            uint32_t n_dirs;
+            uint32_t crc;
+        } tr{};
+        std::memcpy(tr.magic, "PVIDXTRL", 8);
+        tr.version = 2;
+        tr.flags = off_dfs ? 1u : 0u;
+        tr.off_dfs = off_dfs;
+        tr.off_interval = off_interval;
+        tr.n_dirs = (uint32_t)n_dirs;
+        // header 已写过 flags，这里补写回去（flags 只多不少）
+        std::fflush(f);
+        std::fseek(f, 0, SEEK_SET);
+        std::fwrite(&hd, sizeof(hd), 1, f);
+        std::fseek(f, 0, SEEK_END);
+        std::fwrite(&tr, sizeof(tr), 1, f);
+    }
     std::fflush(f);
 #ifdef _WIN32
     _commit(_fileno(f));                       // 落盘再换名，断电也不会留下截断的快照

@@ -89,6 +89,13 @@ int cmd_vol(int argc, char** argv) {
         if (files) return vol_ls_files(argv[2], argv[3], lim, json, repeat, with_size);
         return vol_ls(argv[2], argv[3], lim, with_size);
     }
+    if (sub == "subtree") {
+        if (argc < 4) { usage(); return 2; }
+        bool check = false;
+        for (int k = 4; k < argc; ++k)
+            if (!std::strcmp(argv[k], "--check")) check = true;
+        return vol_subtree(argv[2], argv[3], check);
+    }
     if (sub == "sync") {
         if (argc < 3) { usage(); return 2; }
         std::string vol; bool dry = false;

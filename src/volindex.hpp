@@ -51,6 +51,9 @@ int vol_info(const std::string& snap_path);
 // 影子抽检：随机抽 sample_pct%% 的目录，用实际遍历核对 dir_stat。0=全一致
 int vol_verify(const std::string& snap_path, const std::string& volume, double sample_pct, int max_samples);
 
+// 子树区间自检：区间内目录数是否等于 dir_stat 的 dirs（P1-2）
+int vol_subtree(const std::string& snap_path, const std::string& path, bool check);
+
 // 列目录（快照 + delta 合并）
 int vol_ls(const std::string& snap_path, const std::string& path, int limit, bool with_size = false);
 
