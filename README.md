@@ -5,7 +5,7 @@
   给 AI 和脚本用的本地索引 —— 一个可执行文件，没有服务，没有依赖。</b></p>
 
   <p>
-    <a href="https://github.com/AI4tools/global-storage/actions/workflows/build.yml"><img alt="CI" src="https://github.com/AI4tools/global-storage/actions/workflows/build.yml/badge.svg?branch=main"></a>
+    <a href="https://github.com/AI4tools/prodb/actions/workflows/build.yml"><img alt="CI" src="https://github.com/AI4tools/prodb/actions/workflows/build.yml/badge.svg?branch=main"></a>
     <img alt="platform" src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-2ea44f">
     <img alt="deps" src="https://img.shields.io/badge/dependencies-0-brightgreen">
     <img alt="binary" src="https://img.shields.io/badge/binary-5.6%20MB-informational">
@@ -62,7 +62,7 @@ $ ./prodb init          # 建空库，schema + FTS 就绪
 **从源码**（C++20，无第三方依赖，SQLite 走 amalgamation）：
 
 ```console
-$ git clone https://github.com/AI4tools/global-storage.git prodb
+$ git clone https://github.com/AI4tools/prodb.git prodb
 $ cd prodb
 $ ./build.sh            # 编译 + 建空库，一条命令
 ```
