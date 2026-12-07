@@ -424,6 +424,11 @@ int vol_build(const std::string& volume, const std::string& out_path, bool verbo
         if (t0_usn > 0) {
             cu_ok = drain_usn(h, journal_id, t0_usn, &cu);
             if (cu_ok && !cu.wrapped) base_usn = cu.to_usn;
+            else if ((int64_t)jd.FirstUsn > base_usn) {
+                // 追平失败（日志回卷/被重建）：T0 已经落到被裁剪的区间里，
+                // 继续保留它会让后续 sync 永远不可用。抬到当前日志窗口起点，承认这段 gap。
+                base_usn = (int64_t)jd.FirstUsn;
+            }
         }
         t_catchup = now_s() - t_cu0;
         CloseHandle(h);

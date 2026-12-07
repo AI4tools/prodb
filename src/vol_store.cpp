@@ -764,7 +764,7 @@ int vol_sync(const std::string& snap_path, const std::string& volume, bool dry) 
         FILE* probe = std::fopen(Delta::file_path(snap_path).c_str(), "rb");
         if (probe) { std::fclose(probe); std::printf("[sync] 旧版/损坏 delta 已忽略，从 base_usn 重放\n"); }
     }
-    const int64_t from_usn = has_delta ? d.to_usn : s.hd->base_usn;
+    int64_t from_usn = has_delta ? d.to_usn : s.hd->base_usn;   // 日志回卷时会被抬到窗口起点
     const uint64_t base_journal = s.hd->journal_id;
 
     std::string vol = volume;
@@ -796,10 +796,13 @@ int vol_sync(const std::string& snap_path, const std::string& volume, bool dry) 
         return 1;
     }
     if (from_usn < (int64_t)jd.FirstUsn) {
-        std::printf("[sync] 起点早于日志窗口（from=0x%llx < FirstUsn=0x%llx），journal wrap，需全量重建\n",
-                    (unsigned long long)from_usn, (unsigned long long)jd.FirstUsn);
-        CloseHandle(h);
-        return 1;
+        // 日志已被裁剪：这段窗口内的变化无从得知，但没必要因此让整个索引不可增量。
+        // 把起点抬到日志窗口开头（承认这一段 gap，报出量级），后续增量照常工作。
+        std::printf("[sync] ⚠ 起点早于日志窗口（0x%llx < FirstUsn=0x%llx），"
+                    "跳过 %lld 字节 USN 无法重放的变化，从日志起点继续\n",
+                    (unsigned long long)from_usn, (unsigned long long)jd.FirstUsn,
+                    (long long)((int64_t)jd.FirstUsn - from_usn));
+        from_usn = (int64_t)jd.FirstUsn;
     }
 
     FrnIndex ix;
