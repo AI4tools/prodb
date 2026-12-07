@@ -351,6 +351,21 @@ $ ./build.sh && bash tests/acceptance.sh && bash tests/privacy_gate.sh
 
 ---
 
+## 发版
+
+Release 只在**打 tag** 时更新（推分支只跑构建，不动 Release）：
+
+```console
+$ printf '0.2.1\n' > VERSION && git commit -am "chore: 版本 0.2.1"
+$ git tag -a v0.2.1 -m "prodb v0.2.1"
+$ git push origin main test v0.2.1        # 推 tag → CI 三平台构建 → 自动挂 Release
+```
+
+产物：`prodb-<版本>-{win64,linux-x86_64,macos-arm64}.zip` + `SHA256SUMS.txt`，
+由 `.github/workflows/build.yml` 的 `attach to release` 作业（`softprops/action-gh-release`）上传。
+
+---
+
 ## 许可
 
 本项目以 **MIT License** 发布，全文见 [`LICENSE`](LICENSE)。
